@@ -24,6 +24,18 @@ The app cannot talk to the cloud until you complete the ~10 minutes of setup bel
    `_` and `@`, run [`supabase/migrations/0001-username-charset.sql`](supabase/migrations/0001-username-charset.sql)
    once to widen the `profiles.username_format` CHECK constraint. Without it, the
    app accepts `rishi_07`-style names but the database rejects them at sign-up.
+4. **Existing account projects:** after migrations 0001–0005, run
+   [`supabase/migrations/0006-playback-devices.sql`](supabase/migrations/0006-playback-devices.sql)
+   followed by [`supabase/migrations/0007-playback-cleanup.sql`](supabase/migrations/0007-playback-cleanup.sql).
+   These are additive: Auth, backup, and existing Rooms contracts do not change.
+   The new tables deny direct client access. Authenticated SQL functions enforce
+   account, device, current instance, and live Auth-session ownership. Migration
+   0007 schedules the authoritative device-presence and lease sweeper every five
+   seconds and daily retention via Supabase Cron. Verify that its
+   `gaan-playback-presence` and `gaan-playback-retention` jobs appear in
+   **Integrations → Cron** before relying on server-side offline detection. If
+   `pg_cron` is not enabled on the project, enable it before rerunning 0007.
+   No service-role key or separate mobile authentication flow is needed.
 
 ## 3. Auth settings (important!)
 

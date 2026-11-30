@@ -73,10 +73,12 @@ New tables, all with RLS and no direct client read/write privileges:
   state sequence, lease deadline, previous lease blocker, transport epoch, complete
   playback snapshot and queue revision. The snapshot includes queue/index,
   positionMs/anchorMs, playing, volume/mute, shuffle/repeat and playbackRate.
-- playback_commands: account/request UUID key, originating device, payload,
-  ownership epoch and sequence, pending/applied/failed/superseded acknowledgement,
-  error and server timestamps. Request UUIDs make retries idempotent; reusing an ID
-  with a different payload is an explicit error.
+- playback_commands: account/request UUID key, originating and target device/
+  instance, request action, payload, ownership epoch and sequence,
+  pending/applied/failed/superseded acknowledgement, error and server timestamps.
+  Request UUIDs make retries idempotent; reusing an ID with a different payload
+  is an explicit error. Revoked Auth-session and retired-instance tombstones
+  prevent a stale process from silently registering again.
 
 Public endpoint: `POST /rest/v1/rpc/playback_request`, using the existing Supabase
 URL, publishable key and `Authorization: Bearer <access-token>`.
@@ -89,7 +91,7 @@ interface PlaybackRequest {
     "claim" | "transfer" | "command" | "publish" | "lease" |
     "stop_ack" | "ack" | "disconnect" | "remove" | "remove_others";
   p_payload: Record<string, unknown>;
-  p_request_id: string; // UUID, retained across retries of a command
+  p_request_id: string; // UUID; retained across retries of durable requests
 }
 ```
 
@@ -101,16 +103,16 @@ Actions and payloads:
 | heartbeat/get | Empty object. Refresh presence (heartbeat) or read state; return current topic, devices, session, outstanding commands and serverMs. |
 | queue | queueRevision, offset, limit (maximum 200). Return that revision's slice, or QUEUE_CHANGED so the client restarts its read. |
 | rename | deviceId, name (1-64 trimmed printable characters). Owner only. |
-| claim | snapshot. Explicitly start here; serialize claims under the account row lock, bump ownership epoch and sequence. Last committed claim wins. |
+| claim | `{ snapshot }`. Explicitly start here; serialize claims under the account row lock, bump ownership epoch and sequence. Last committed claim wins. A snapshot is `{ queue, index, positionMs, playing, volume, muted, shuffle, repeat, playbackRate, autoplayCount, unshuffled, playingFrom }`. |
 | transfer | deviceId. Target must be online and registered; preserve queue, track, play state and interpolated position; restore the target's own volume/mute. |
 | command | type plus command-specific values; optional expectedSeq for queue edits. Reduce under the server row lock, retain request ID, broadcast desired state and deliver command receipt to the active player. |
-| publish | epoch, expectedSeq, snapshot from the active audio engine. Reject a stale owner/version; never overwrite a newer remote command. |
-| lease | epoch. Only the active instance can obtain/renew permission to emit audio, and only once any previous player's stop is acknowledged or its lease expires. |
-| stop_ack | epoch of the old owner's lease. Send only after both decks are silent and pending play promises have been invalidated; permits an immediate handover. |
-| ack | commandId, epoch, seq, status (applied/failed), error for failures. Only the current target may acknowledge; acknowledgements cannot invent/overwrite state. |
+| publish | `{ epoch, expectedSeq, queueRevision, snapshot }`. Only the active instance with a live lease may publish its measured audio state; a pending command must be acknowledged first. |
+| lease | `{ epoch }`. Only the active instance can obtain/renew permission to emit audio, and only once any previous player's stop is acknowledged or its lease expires. |
+| stop_ack | `{ epoch }` for the old owner's lease. Send only after both decks are silent and pending play promises have been invalidated; permits an immediate handover. |
+| ack | `{ commandId, epoch, seq, status: "applied"|"failed", errorCode? }`. Only the current target may acknowledge; acknowledgements cannot invent/overwrite state. |
 | disconnect | Empty object. Mark this instance offline; release/ pause its session. |
 | remove | deviceId. Revoke that playback registration and rotate the channel epoch. Same Auth session cannot silently register it again. |
-| remove_others | Empty object. Revoke all other playback devices. Desktop also invokes existing `auth.signOut({scope: "others"})` for Auth logout of other sessions. |
+| remove_others | Empty object. Revoke all other playback devices and rotate the private transport epoch. |
 
 Command types: play, pause, resume, next, previous, seek(positionMs),
 volume(value), volume_up(step), volume_down(step), mute(value), shuffle(value),
@@ -120,7 +122,7 @@ Use explicit values rather than retry-unsafe toggle messages. The server produce
 the desired snapshot; the active player applies it once and acknowledges after
 the audio adapter completes, or reports a real execution error.
 
-Responses contain serverMs, seq, epoch, transport topic, online device metadata,
+Responses contain serverMs, seq, ownerEpoch, transport topic, online device metadata,
 and compact playback state. Broadcast event `state` carries the same compact
 state and changed queue revision; event `command` carries a receipt. No tokens,
 file paths or resolved stream URLs appear in payloads. Queue snapshots may contain
@@ -134,7 +136,7 @@ Use machine-readable PostgreSQL error messages prefixed `PLAYBACK_`: AUTH_REQUIR
 SESSION_EXPIRED, DEVICE_REQUIRED, DEVICE_REVOKED, INSTANCE_REPLACED, DEVICE_OFFLINE,
 INVALID_PAYLOAD, RATE_LIMITED, STALE_STATE, NOT_OWNER, LEASE_BLOCKED,
 NO_ACTIVE_DEVICE, TRACK_UNAVAILABLE, QUEUE_CHANGED, REQUEST_ID_REUSED,
-COMMAND_NOT_FOUND. Include retry information/state where applicable; clients show
+COMMAND_NOT_FOUND, COMMAND_PENDING. Include retry information/state where applicable; clients show
 the error and resync. No catch-and-pretend-success fallback.
 
 ## State machine and conflict rules

@@ -2,16 +2,17 @@
 
 ## Current boundary
 
-Phase 1 audit and design complete, 2026-11-30. No implementation code or shared
-database has been changed. The mobile project is read-only and was clean at the
-start of the audit. Phase 2 is next.
+Phase 1 audit and design completed, 2026-11-30. Phase 2 backend implementation
+is complete locally and committed; the shared Supabase project has not changed.
+The mobile project remains read-only and unchanged. Desktop integration, live
+deployment and mobile handoff are still pending.
 
 ## Phases
 
 | Phase | Status | Deliverable |
 | --- | --- | --- |
 | 1. Audit | Complete | Entire supabase folder read; desktop auth, IPC, lifecycle, audio, queue, player surfaces and Rooms traced; mobile auth/audio/Rooms/native config inspected read-only; DESIGN.md written. |
-| 2. Backend | Pending | Additive migrations, authoritative sessions/leases/commands, payload validation, device/session authorization, presence and scheduled cleanup. |
+| 2. Backend | Complete locally | Additive migrations, authoritative sessions/leases/commands, payload validation, device/session authorization, presence and scheduled cleanup. Shared deployment is pending. |
 | 3. Desktop | Pending | Portable sync core, main transport/typed IPC, fenced renderer audio and command routing, device picker/settings/status. |
 | 4. Verification | Pending | Backend/core/audio tests, authenticated second-device simulator, type-check/build/full regression suite and actual deployment test results. |
 | 5. Mobile handoff | Pending | MOBILE_HANDOFF.md and MOBILE_PROMPT.md describing the implemented contract and exact mobile work. |
@@ -57,23 +58,38 @@ start of the audit. Phase 2 is next.
   ownership; document this rollout limit. Strict account leases stop on network
   loss; guest offline/local playback remains available.
 
+## Phase 2 evidence
+
+- Added [supabase/migrations/0006-playback-devices.sql](supabase/migrations/0006-playback-devices.sql)
+  with RLS-isolated devices, sessions, durable command receipts, session and
+  instance tombstones, validated snapshots, server reducers, leases, handover
+  blockers and private Realtime authorization.
+- Added [supabase/migrations/0007-playback-cleanup.sql](supabase/migrations/0007-playback-cleanup.sql)
+  with the 5-second presence/lease sweep, command timeout, daily retention and
+  an observable pg_cron warning when Cron is unavailable.
+- Added [tests/playback-sql.test.mjs](tests/playback-sql.test.mjs). It covers
+  installation/RLS, same-account claims and lease handover, idempotence, every
+  command reducer, queue paging/conflicts, local-track fencing, session
+  binding, Realtime authorization, heartbeat recovery, expiry and retention.
+- Focused SQL regressions passed: 26 tests across playback, Rooms and advisor
+  migrations. The desktop baseline remains 810/818 passed with the same eight
+  pre-existing failures listed above.
+- Updated [DESIGN.md](DESIGN.md), [SUPABASE_SETUP.md](SUPABASE_SETUP.md), and
+  [supabase/schema.sql](supabase/schema.sql) to document the actual contract.
+
 ## Exact next steps
 
-1. Implement supabase/migrations/0006-playback-devices.sql following DESIGN.md:
-   tables, helpers, authenticated playback_request dispatcher, server state/queue
-   reducers, ownership/lease fencing, registration/heartbeat/revocation/acks.
-2. Implement supabase/migrations/0007-playback-cleanup.sql for Supabase Cron, with
-   explicit installation instructions and observable scheduling failure.
-3. Add tests/playback-sql.test.mjs using installed PGlite and the same auth/
-   realtime adapter approach as tests/rooms-sql.test.mjs. Test production SQL,
-   grants/RLS, other-account denial, refresh-session binding, stale/revoked
-   instances, concurrent claim ordering, lease blockers, idempotence, every
-   command, queue revision/index conflicts and scheduled expiry/retention logic.
-4. Update SUPABASE_SETUP.md and schema.sql's migration index. Run focused SQL
-   tests and existing Rooms/advisor SQL regressions. Update this file and commit
-   Phase 2 with the required co-author trailer.
-5. Implement Phase 3 only after the backend contract passes its tests; keep
-   DESIGN.md aligned with actual names, payloads and numeric limits.
+1. Implement Phase 3: portable sync core, main Supabase transport, typed IPC,
+   renderer ownership/lease fencing and command routing, then device picker,
+   player status and account settings controls.
+2. Add core/audio tests and an authenticated second-device simulator. Do not
+   call local PGlite verification a live deployment result.
+3. Run type-check, full test suite and build; preserve the eight baseline test
+   failures unless a directly introduced regression changes them.
+4. Deploy migrations 0006 and 0007 to a real Supabase project, verify both Cron
+   jobs, then run the authenticated two-device/audio checklist.
+5. Write MOBILE_HANDOFF.md and MOBILE_PROMPT.md only after desktop contract and
+   implementation names are final.
 
 ## Resume rule
 

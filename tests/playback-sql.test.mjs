@@ -1,0 +1,274 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { PGlite } from "@electric-sql/pglite";
+
+const CORE = await readFile(new URL("../supabase/migrations/0006-playback-devices.sql", import.meta.url), "utf8");
+const CLEANUP = await readFile(new URL("../supabase/migrations/0007-playback-cleanup.sql", import.meta.url), "utf8");
+const FIXTURE = `
+create role anon nologin;
+create role authenticated nologin;
+grant usage on schema public to anon, authenticated;
+alter default privileges in schema public grant all on tables to anon, authenticated;
+create schema auth;
+create table auth.users(id uuid primary key);
+create table auth.sessions(id uuid primary key,user_id uuid not null references auth.users(id));
+create function auth.uid() returns uuid language sql stable as
+  $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+grant usage on schema auth to anon,authenticated;
+create schema realtime;
+create table realtime.messages(topic text not null,extension text not null,payload jsonb,event text,private boolean);
+alter table realtime.messages enable row level security;
+grant usage on schema realtime to authenticated;
+grant select on realtime.messages to authenticated;
+create function realtime.topic() returns text language sql stable as
+  $$ select current_setting('realtime.topic',true) $$;
+create function realtime.send(payload jsonb,event text,topic text,private boolean default true) returns void
+  language sql as $$ insert into realtime.messages values(topic,'broadcast',payload,event,private) $$;
+`;
+const users = {
+  alice: "00000000-0000-4000-8000-00000000000a",
+  bob: "00000000-0000-4000-8000-00000000000b",
+  outsider: "00000000-0000-4000-8000-00000000000c",
+};
+const sessions = {
+  alice: "10000000-0000-4000-8000-00000000000a",
+  alice2: "10000000-0000-4000-8000-00000000000d",
+  bob: "10000000-0000-4000-8000-00000000000b",
+  outsider: "10000000-0000-4000-8000-00000000000c",
+};
+const devices = {
+  alice: "20000000-0000-4000-8000-00000000000a",
+  alice2: "20000000-0000-4000-8000-00000000000d",
+  bob: "20000000-0000-4000-8000-00000000000b",
+  outsider: "20000000-0000-4000-8000-00000000000c",
+};
+const instances = {
+  alice: "30000000-0000-4000-8000-00000000000a",
+  alice2: "30000000-0000-4000-8000-00000000000d",
+  bob: "30000000-0000-4000-8000-00000000000b",
+  outsider: "30000000-0000-4000-8000-00000000000c",
+};
+const track = (n) => ({ id: `yt${String(n).padStart(9, "0")}`, title: `Song ${n}`, artist: "Artist", duration: 200, thumb: "" });
+const uuid = (n) => `40000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const snapshot = (queue, index = 0, positionMs = 0, playing = false, volume = 0.8, shuffle = false, repeat = "off") => ({
+  queue, index, positionMs, playing, volume, muted: false, shuffle, repeat, playbackRate: 1,
+  autoplayCount: 0, unshuffled: null, playingFrom: null,
+});
+
+async function setup() {
+  const db = new PGlite();
+  await db.exec(FIXTURE);
+  for (const key of Object.keys(users)) {
+    await db.query("insert into auth.users values($1)", [users[key]]);
+    await db.query("insert into auth.sessions values($1,$2)", [sessions[key], users[key]]);
+  }
+  await db.query("insert into auth.sessions values($1,$2)", [sessions.alice2, users.alice]);
+  await db.exec(CORE);
+  await db.exec(CLEANUP);
+  const as = async (who, sql, params = [], topic = "") => {
+    const account = who?.startsWith("alice") ? "alice" : who;
+    await db.query(
+      "select set_config('request.jwt.claim.sub',$1,false),set_config('request.jwt.claims',$2,false),set_config('realtime.topic',$3,false)",
+      [who ? users[account] : "", who ? JSON.stringify({ sub: users[account], session_id: sessions[who] }) : "", topic]
+    );
+    await db.exec(`set role ${who ? "authenticated" : "anon"}`);
+    try {
+      return await db.query(sql, params);
+    } finally {
+      await db.exec("reset role");
+    }
+  };
+  const call = async (who, action, payload = {}, device = devices[who], instance = instances[who], request = uuid(Math.floor(Math.random() * 1e9))) => {
+    const account = who?.startsWith("alice") ? "alice" : who;
+    const { rows: [row] } = await as(who,
+      "select public.playback_request($1::uuid,$2::uuid,$3::text,$4::jsonb,$5::uuid) as result",
+      [device, instance, action, JSON.stringify(payload), request]
+    );
+    return row.result;
+  };
+  const register = (who, name = who) => call(who, "register", {
+    name, type: "desktop", platform: "Windows", appVersion: "1.1.2",
+  }, devices[who], instances[who], uuid(Object.keys(users).indexOf(who) + 10));
+  return { db, as, call, register };
+}
+
+test("playback migrations install idempotently and private tables have no direct client access", async () => {
+  const { db, as, register } = await setup();
+  try {
+    await register("alice");
+    await db.exec(CORE);
+    await db.exec(CLEANUP);
+    await assert.rejects(as("alice", "select * from public.playback_devices"), /row-level security|permission denied/i);
+    await assert.rejects(as("alice", "select * from public.playback_sessions"), /row-level security|permission denied/i);
+    await assert.rejects(as("alice", "select * from public.playback_commands"), /row-level security|permission denied/i);
+    await assert.rejects(as("outsider", "select public.playback_request($1::uuid,$2::uuid,'get','{}'::jsonb,$3::uuid)",
+      [devices.outsider, instances.outsider, uuid(40)]), /DEVICE_REQUIRED/);
+    await assert.rejects(as(null, "select public.playback_request($1::uuid,$2::uuid,'register','{}'::jsonb,$3::uuid)",
+      [uuid(1), uuid(2), uuid(3)]), /permission denied/);
+  } finally {
+    await db.close();
+  }
+});
+
+test("last device claim wins and the previous player blocks target audio until it acknowledges stop", async () => {
+  const { db, call, register } = await setup();
+  try {
+    await register("alice", "Alice PC");
+    await register("alice2", "Alice phone");
+    const claimed = await call("alice", "claim", { snapshot: snapshot([track(1), track(2)], 0, 5000, true) });
+    const firstEpoch = claimed.state.ownerEpoch;
+    await call("alice", "lease", { epoch: firstEpoch });
+    const transfer = await call("alice2", "transfer", { deviceId: devices.alice2 });
+    assert.equal(transfer.state.activeDeviceId, devices.alice2);
+    assert.equal(transfer.state.track.id, track(1).id);
+    assert.deepEqual(transfer.state.queuePreview.map((t) => t.id), [track(2).id]);
+    assert.equal(transfer.state.playing, true);
+    await assert.rejects(call("alice2", "lease", { epoch: transfer.state.ownerEpoch }), /LEASE_BLOCKED/);
+    await call("alice", "stop_ack", { epoch: firstEpoch });
+    await call("alice2", "lease", { epoch: transfer.state.ownerEpoch });
+    const second = await call("alice", "claim", { snapshot: snapshot([track(9)], 0, 0, true, 0.6, false, "all") });
+    assert.equal(second.state.activeDeviceId, devices.alice, "newer serialized claim is authoritative");
+    assert.ok(second.state.ownerEpoch > transfer.state.ownerEpoch);
+    await assert.rejects(call("alice2", "publish", {
+      epoch: transfer.state.ownerEpoch, expectedSeq: transfer.state.seq, queueRevision: transfer.state.queueRevision,
+      snapshot: snapshot([track(2)], 0, 0, true, 1),
+    }), /NOT_OWNER/);
+  } finally {
+    await db.close();
+  }
+});
+
+test("remote commands are idempotent, acknowledged by the active instance, and validate queue edits", async () => {
+  const { db, call, register } = await setup();
+  try {
+    await register("alice");
+    await register("alice2", "Alice phone");
+    const started = await call("alice", "claim", { snapshot: snapshot([track(1), track(2), track(3)], 0, 0, true) });
+    await call("alice", "lease", { epoch: started.state.ownerEpoch });
+    const commandId = uuid(99);
+    const queued = await call("alice2", "command", { type: "queue_move", from: 2, to: 1, expectedSeq: started.state.seq }, devices.alice2, instances.alice2, commandId);
+    assert.equal(queued.command.status, "pending");
+    const replay = await call("alice2", "command", { type: "queue_move", from: 2, to: 1, expectedSeq: started.state.seq }, devices.alice2, instances.alice2, commandId);
+    assert.equal(replay.command.commandId, commandId);
+    await assert.rejects(call("alice2", "command", { type: "pause" }, devices.alice2, instances.alice2, commandId), /REQUEST_ID_REUSED/);
+    const result = await call("alice", "get");
+    assert.equal(result.commands.length, 1);
+    await call("alice", "ack", { commandId, epoch: started.state.ownerEpoch, seq: queued.state.seq, status: "applied" });
+    assert.equal(result.commands[0].commandId, commandId);
+    const changed = [track(1), track(3), track(2)];
+    const accepted = await call("alice", "publish", {
+      epoch: started.state.ownerEpoch, expectedSeq: queued.state.seq, queueRevision: queued.state.queueRevision,
+      snapshot: snapshot(changed, 0, 2500, true, 0.7),
+    });
+    assert.equal(accepted.state.queueRevision, 2);
+    await assert.rejects(call("alice2", "queue", { queueRevision: 1, offset: 0, limit: 10 }), /QUEUE_CHANGED/);
+    const page = await call("alice2", "queue", { queueRevision: 2, offset: 0, limit: 10 });
+    assert.deepEqual(page.items.map((t) => t.id), changed.map((t) => t.id));
+    await assert.rejects(call("alice2", "command", { type: "queue_remove", index: 0, expectedSeq: accepted.state.seq }), /INVALID_PAYLOAD/);
+  } finally {
+    await db.close();
+  }
+});
+
+test("all playback commands reduce authoritative state and enforce the session binding", async () => {
+  const { db, call, register } = await setup();
+  try {
+    await register("alice");
+    await register("alice2", "Alice phone");
+    const claimed = await call("alice", "claim", { snapshot: snapshot([track(1), track(2), track(3)], 0, 0, true) });
+    await call("alice", "lease", { epoch: claimed.state.ownerEpoch });
+    const send = async (type, values = {}) => {
+      const response = await call("alice2", "command", { type, ...values }, devices.alice2, instances.alice2);
+      assert.equal(response.command.status, "pending", type);
+      await call("alice", "ack", {
+        commandId: response.command.commandId, epoch: response.command.ownerEpoch,
+        seq: response.command.seq, status: "applied",
+      });
+      return response;
+    };
+    await send("play");
+    await send("pause");
+    await send("resume");
+    await send("seek", { positionMs: 9000 });
+    await send("volume", { value: 0.5 });
+    await send("volume_up", { step: 0.1 });
+    await send("volume_down", { step: 0.1 });
+    await send("mute", { value: true });
+    await send("shuffle", { value: true });
+    await send("repeat", { value: "all" });
+    await send("next");
+    await send("previous");
+    await send("play_track", { track: track(3) });
+    await send("play_queue", { queue: [track(4), track(5)], index: 1, playingFrom: null });
+    await send("queue_add", { tracks: [track(6)], next: true });
+    let state = (await call("alice", "get")).state;
+    await send("queue_move", { from: state.index + 1, to: state.index + 2, expectedSeq: state.seq });
+    state = (await call("alice", "get")).state;
+    await send("queue_remove", { index: state.index + 1, expectedSeq: state.seq });
+    await send("queue_clear", { expectedSeq: (await call("alice", "get")).state.seq });
+    assert.equal((await call("alice", "get")).state.queueLength, 1);
+    await assert.rejects(call("alice2", "command", { type: "play_track", track: { id: "local:0123456789abcdef", originDeviceId: devices.alice2, title: "Local", artist: "A", duration: 1, thumb: "" } }), /TRACK_UNAVAILABLE/);
+    await assert.rejects(call("alice2", "get", {}, devices.alice, instances.alice), /SESSION_EXPIRED/);
+    await db.query("update public.playback_devices set last_seen=clock_timestamp()-interval '21 seconds', online=true where user_id=$1 and device_id=$2", [users.alice, devices.alice]);
+    const recovered = await call("alice", "heartbeat");
+    assert.equal(recovered.devices.find((d) => d.deviceId === devices.alice).online, true);
+  } finally {
+    await db.close();
+  }
+});
+
+test("scheduled cleanup expires leases, marks presence offline and retains tombstones", async () => {
+  const { db, call, register } = await setup();
+  try {
+    await register("alice");
+    const claim = await call("alice", "claim", { snapshot: snapshot([track(1)], 0, 0, true) });
+    await call("alice", "lease", { epoch: claim.state.ownerEpoch });
+    await db.query("update public.playback_devices set last_seen=clock_timestamp()-interval '21 seconds' where user_id=$1", [users.alice]);
+    await db.query("update public.playback_sessions set lease_until=clock_timestamp()-interval '1 second' where user_id=$1", [users.alice]);
+    const result = (await db.query("select public.playback_cleanup() as result")).rows[0].result;
+    assert.equal(result.expiredSessions, 1);
+    const state = (await call("alice", "get")).state;
+    assert.equal(state.activeDeviceId, null);
+    assert.equal(state.playing, false);
+    const device = (await db.query("select online from public.playback_devices where user_id=$1", [users.alice])).rows[0];
+    assert.equal(device.online, false);
+    await db.query("update public.playback_devices set online=true, last_seen=clock_timestamp() where user_id=$1", [users.alice]);
+    await call("alice", "remove", { deviceId: devices.alice });
+    await db.query("update public.playback_devices set revoked_at=clock_timestamp()-interval '31 days', last_seen=clock_timestamp()-interval '31 days' where user_id=$1", [users.alice]);
+    const retention = (await db.query("select public.playback_retention_cleanup() as result")).rows[0].result;
+    assert.equal(retention.removedDevices, 1);
+    assert.equal((await db.query("select count(*)::int as n from public.playback_revoked_sessions where user_id=$1", [users.alice])).rows[0].n, 1);
+    await db.query("delete from auth.sessions where id=$1", [sessions.alice]);
+    await db.query("select public.playback_retention_cleanup() as result");
+    assert.equal((await db.query("select count(*)::int as n from public.playback_revoked_sessions where user_id=$1", [users.alice])).rows[0].n, 0);
+  } finally {
+    await db.close();
+  }
+});
+
+test("private Realtime authorization and remove-others fence sessions and expire the active lease", async () => {
+  const { db, as, call, register } = await setup();
+  try {
+    const account = await register("alice");
+    await register("alice2", "Alice phone");
+    const claim = await call("alice", "claim", { snapshot: snapshot([track(1)], 0, 0, true) });
+    await call("alice", "lease", { epoch: claim.state.ownerEpoch });
+    const oldTopic = `playback:${users.alice}:${account.state.transportEpoch}`;
+    const heard = async (who, topic) => (await as(who, "select topic from realtime.messages where topic=$1", [topic], topic)).rows.length;
+    assert.ok(await heard("alice2", oldTopic));
+    assert.equal(await heard("outsider", oldTopic), 0);
+    await call("alice", "remove_others");
+    assert.equal(await heard("alice2", oldTopic), 0, "a removed Auth session cannot join the rotated topic");
+    await assert.rejects(call("alice2", "get"), /DEVICE_REVOKED|SESSION_EXPIRED/);
+    const current = await call("alice", "get");
+    assert.notEqual(current.state.transportEpoch, account.state.transportEpoch);
+    assert.equal(current.state.activeDeviceId, devices.alice);
+    assert.equal(current.state.playing, true);
+    const [phone] = (await db.query("select revoked_at from public.playback_devices where user_id=$1 and device_id=$2", [users.alice, devices.alice2])).rows;
+    assert.ok(phone.revoked_at, "remove-others revokes this account's other live session");
+    await assert.rejects(call("alice2", "register", { name: "Alice phone", type: "mobile", platform: "iOS", appVersion: "1.1.2" }), /DEVICE_REVOKED/);
+  } finally {
+    await db.close();
+  }
+});
