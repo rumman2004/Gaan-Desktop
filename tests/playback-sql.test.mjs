@@ -149,12 +149,20 @@ test("remote commands are idempotent, acknowledged by the active instance, and v
     const commandId = uuid(99);
     const queued = await call("alice2", "command", { type: "queue_move", from: 2, to: 1, expectedSeq: started.state.seq }, devices.alice2, instances.alice2, commandId);
     assert.equal(queued.command.status, "pending");
+    assert.equal("payload" in queued.command, false, "receipts carry status and version, not a second command to execute");
+    assert.equal(queued.command.seq, queued.state.seq, "receipt identifies its resulting state version");
+    const eventReceipts = (await db.query("select payload from realtime.messages where event='command'")).rows
+      .map((row) => row.payload).filter((body) => body.commandId === commandId);
+    assert.ok(eventReceipts.length > 0, "the command is announced to subscribed players");
+    assert.equal("payload" in eventReceipts[0], false, "Realtime uses the same compact receipt contract");
     const replay = await call("alice2", "command", { type: "queue_move", from: 2, to: 1, expectedSeq: started.state.seq }, devices.alice2, instances.alice2, commandId);
     assert.equal(replay.command.commandId, commandId);
     await assert.rejects(call("alice2", "command", { type: "pause" }, devices.alice2, instances.alice2, commandId), /REQUEST_ID_REUSED/);
     const result = await call("alice", "get");
     assert.equal(result.commands.length, 1);
-    await call("alice", "ack", { commandId, epoch: started.state.ownerEpoch, seq: queued.state.seq, status: "applied" });
+    const acknowledged = await call("alice", "ack", { commandId, epoch: started.state.ownerEpoch, seq: queued.state.seq, status: "applied" });
+    assert.equal(acknowledged.command.status, "applied");
+    assert.equal("payload" in acknowledged.command, false);
     assert.equal(result.commands[0].commandId, commandId);
     const changed = [track(1), track(3), track(2)];
     const accepted = await call("alice", "publish", {

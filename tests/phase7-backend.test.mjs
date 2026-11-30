@@ -86,6 +86,10 @@ function fixture() {
         if (name === "fs") return fakeFs;
         if (name === "@supabase/supabase-js") return { createClient: () => sdk };
         if (isMain && name.startsWith("./") && !["./persist", "./supabase", "./sync", "./data-transition"].includes(name)) {
+          if (name === "./playback") return {
+            bindRenderer() {}, request: async () => ({}), identity: () => ({}), start: async () => {},
+            disconnect: async () => {}, heartbeatNow() {},
+          };
           if (name === "./downloads") return { addDownloadListener() {}, resetDownloads: async () => {}, defaultDownloadDir: async () => path.join(dir, "downloads"), exportDownloadDir: () => path.join(dir, "exports") };
           if (name === "./local-library") return { resetLocalLibrary: async () => {}, readLocalLibrary: () => ({ folders: [] }) };
           if (name === "./stats") return { resetStats() {}, initStats() {}, flushSync() {}, reloadStore() {}, recordListening() {}, summary: () => ({ totalMs: 0 }), HISTORY_STORE: "listening-history", onStoreWrite(fn) { statsNotify = fn; } };

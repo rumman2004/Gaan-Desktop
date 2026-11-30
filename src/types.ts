@@ -18,6 +18,8 @@ export interface Track {
   artistImage?: string;
   /** set for local-library tracks (local origin flag; playback resolves via the id) */
   localPath?: string;
+  /** Stable playback device owning a local track; no filesystem path is shared. */
+  originDeviceId?: string;
   /** a podcast episode — kept out of Replay, recommendations and AutoPlay */
   episode?: boolean;
 }

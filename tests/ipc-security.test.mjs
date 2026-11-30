@@ -27,6 +27,10 @@ async function harness({ legacyStores = false } = {}) {
         ipcMain: { handle: (n, fn) => handles.set(n, fn), on() {} },
       };
       if (name === "./pip") return { registerPipIpc() {}, isTrustedSender: e => e?.trusted === true };
+      if (name === "./playback") return {
+        bindRenderer() {}, request: async () => ({}), identity: () => ({}), start: async () => {},
+        disconnect: async () => {}, heartbeatNow() {},
+      };
       if (name === "./downloads") return { addDownloadListener() {}, defaultDownloadDir: async () => path.join(root, "downloads"), exportDownloadDir: () => path.join(root, "exports") };
       if (name === "./sync") return { noteLocalWrite() {} };
       if (name === "./stats") return { onStoreWrite() {}, HISTORY_STORE: "listening-history" };

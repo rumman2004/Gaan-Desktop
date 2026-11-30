@@ -52,6 +52,8 @@ import { PodcastsView } from "./views/PodcastsView";
 import { MoodView } from "./views/MoodView";
 import { SearchView } from "./views/SearchView";
 import { SettingsView } from "./views/SettingsView";
+import { installPlayerRouting, startPlaybackSync, stopPlaybackSync } from "./services/playbackSync/renderer";
+import { setPlaybackAudioAllowed } from "./lib/playback-audio-gate";
 
 function useKeyboardShortcuts(): void {
   useEffect(() => {
@@ -359,6 +361,20 @@ export default function App() {
   // Session gate: onboarding until the user picks a mode (or straight in for
   // an existing guest/account). watchSession refreshes on auth:changed.
   useEffect(() => watchSession(), []);
+
+  // Account playback is fenced before the audio engine boots. A restored
+  // player store must never auto-play until this process has a live server
+  // lease; guests retain the existing offline player.
+  useEffect(() => {
+    installPlayerRouting();
+    if (!session.loaded || session.mode !== "account") {
+      void stopPlaybackSync(!session.loaded || session.mode !== "account");
+      return;
+    }
+    setPlaybackAudioAllowed(false);
+    void startPlaybackSync().catch(() => undefined);
+    return () => { void stopPlaybackSync(); };
+  }, [session.loaded, session.mode, session.userId]);
 
   // Cloud restores land on disk from the main process — rehydrate the
   // zustand stores so the UI picks them up live.

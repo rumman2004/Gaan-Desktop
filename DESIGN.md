@@ -132,6 +132,22 @@ including episode flags; local songs carry their origin device UUID and no path.
 Transfers/remote starts of an unavailable local track return TRACK_UNAVAILABLE.
 Never silently truncate a personal queue to the Rooms limit.
 
+`PlaybackCommandReceipt` is a delivery/acknowledgement record, not a second copy of
+the command and not command-result data. It contains the command ID, request action
+and type, source/target device and instance IDs, `ownerEpoch`, resulting `seq`,
+`status` (`pending`, `applied`, `failed`, or `superseded`), nullable `errorCode`,
+and creation/acknowledgement timestamps. The command input remains in the private
+SQL row only for server reduction and idempotent retries; it is omitted from both
+the typed receipt and Realtime `command` event. A recipient reconciles authoritative
+state and fetches the relevant queue pages before acknowledging the receipt. It
+never reapplies the original intent: that would repeat non-idempotent queue
+operations and duplicate large queue data in Realtime. `seq` with `ownerEpoch` is
+the resulting state version; acknowledgements cannot modify it.
+
+`src/services/playbackSync/types.ts` is the single TypeScript contract imported by
+Electron main and renderer. Runtime validation in
+`src/services/playbackSync/validation.ts` rejects receipts that embed a `payload`.
+
 Use machine-readable PostgreSQL error messages prefixed `PLAYBACK_`: AUTH_REQUIRED,
 SESSION_EXPIRED, DEVICE_REQUIRED, DEVICE_REVOKED, INSTANCE_REPLACED, DEVICE_OFFLINE,
 INVALID_PAYLOAD, RATE_LIMITED, STALE_STATE, NOT_OWNER, LEASE_BLOCKED,

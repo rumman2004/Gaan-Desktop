@@ -54,6 +54,7 @@ import { shortTitle } from "./format";
 import { createMediaKeyTap } from "./media-key-tap";
 import { useSleepTimer } from "./sleepTimer";
 import { inRoom, stopHere, useRoom } from "../stores/room";
+import { playbackAudioAllowed } from "./playback-audio-gate";
 import {
   deviceChoices,
   outputChangeAction,
@@ -141,6 +142,21 @@ function el(): HTMLAudioElement {
 /** Live element clock for consumers needing sub-`timeupdate` resolution (lyrics sweep). */
 export function getPlaybackPosition(): number {
   return elements ? el().currentTime : 0;
+}
+
+/** Hard fence for account handover. This is stronger than a store pause: a
+ * delayed resolver or a standby deck must not regain an audible output. */
+export function silenceAudio(): void {
+  flushAccum("stop");
+  transitionToken += 1;
+  loadSeq += 1;
+  stopPpRamp();
+  abortFade(false);
+  if (!elements) return;
+  for (const audio of elements) {
+    audio.pause();
+    audio.volume = 0;
+  }
 }
 function standbyEl(): HTMLAudioElement {
   return elements![mainIdx === 0 ? 1 : 0];
@@ -859,6 +875,7 @@ async function beginFade(nextTrack: Track, fadeMs: number): Promise<void> {
       pausedAt: null,
     };
     // A refused or failed start drops the blend (see the standby error listener).
+    if (!playbackAudioAllowed()) return;
     stand.play().catch((err: unknown) => {
       if (isAbortError(err) || fade?.toId !== nextTrack.id) return;
       failedBlend = { fromId: loadedId, toId: nextTrack.id };
@@ -1218,6 +1235,7 @@ export function initAudioEngine(): void {
 
   usePlayer.subscribe((state, prev) => {
     if (!elements) return;
+    if (!playbackAudioAllowed()) return;
     const cur = state.queue[state.index] ?? null;
     const prevCur = prev.queue[prev.index] ?? null;
 
@@ -1282,9 +1300,9 @@ export function initAudioEngine(): void {
         if (f && f.pausedAt != null) {
           fade = { ...f, startTs: f.startTs + (performance.now() - f.pausedAt), pausedAt: null };
           const stand = standbyEl();
-          if (stand.src) void stand.play().catch(() => undefined);
+          if (stand.src && playbackAudioAllowed()) void stand.play().catch(() => undefined);
         }
-        if (loadedId === cur?.id && el().src) {
+        if (loadedId === cur?.id && el().src && playbackAudioAllowed()) {
           el().play().catch((err: unknown) => {
             // An aborted play() is a pause() or src change winning the race —
             // not a failure (see isAbortError).
@@ -1367,6 +1385,15 @@ export function initAudioEngine(): void {
   setupAudioOutputWatch();
 }
 
+export async function syncPlaybackAudio(track: Track | null, playing: boolean): Promise<void> {
+  if (!playbackAudioAllowed() || !elements) return;
+  if (!track) {
+    if (loadedId) await loadTrack(null, false);
+  } else if (loadedId !== track.id || !el().src) {
+    await loadTrack(track, playing);
+  }
+}
+
 /** The sleep timer's "end of this song": stop instead of moving on (no
  *  repeat, no next song, no AutoPlay). True when it stopped playback. */
 function sleepStopsHere(): boolean {
@@ -1402,7 +1429,7 @@ function onTrackEnded(): void {
   if (state.repeat === "one" || (state.repeat === "all" && state.queue.length === 1)) {
     const a = el();
     a.currentTime = 0;
-    void a.play().catch(() => undefined);
+    if (playbackAudioAllowed()) void a.play().catch(() => undefined);
     return;
   }
   // At the end of the queue the store's next() hands over to AutoPlay
@@ -1415,11 +1442,11 @@ export function engineBoot(): void {
   initAudioEngine();
   const state = usePlayer.getState();
   const cur = state.queue[state.index] ?? null;
-  if (cur) void loadTrack(cur, false);
+  if (cur && playbackAudioAllowed()) void loadTrack(cur, false);
 }
 
 async function loadTrack(track: Track | null, autoplay: boolean): Promise<void> {
-  if (!elements) return;
+  if (!elements || !playbackAudioAllowed()) return;
   disarmSilenceTail();
   // A fresh load is a new playback session: any arming still waiting on a
   // start belongs to the previous track and must not fire.
@@ -1463,7 +1490,7 @@ async function loadTrack(track: Track | null, autoplay: boolean): Promise<void> 
 let loadSeq = 0;
 
 async function loadUrl(track: Track, autoplay: boolean, forceRotate: boolean): Promise<void> {
-  if (!elements) return;
+  if (!elements || !playbackAudioAllowed()) return;
   const seq = ++loadSeq;
   try {
     if (track.localPath || track.id.startsWith("local:")) {
@@ -1494,7 +1521,7 @@ async function loadUrl(track: Track, autoplay: boolean, forceRotate: boolean): P
       }
       applySpeed();
       updateMediaSession(track);
-      if (autoplay || usePlayer.getState().playing) {
+      if ((autoplay || usePlayer.getState().playing) && playbackAudioAllowed()) {
         await a.play();
       } else {
         usePlayer.setState({ buffering: false });
@@ -1531,7 +1558,7 @@ async function loadUrl(track: Track, autoplay: boolean, forceRotate: boolean): P
     }
     applySpeed();
     updateMediaSession(track);
-    if (autoplay || usePlayer.getState().playing) {
+    if ((autoplay || usePlayer.getState().playing) && playbackAudioAllowed()) {
       await a.play();
     } else {
       usePlayer.setState({ buffering: false });

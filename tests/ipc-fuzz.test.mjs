@@ -60,6 +60,10 @@ async function loadIpcHandlers() {
         isTrustedSender: (e) => e?.trusted === true,
         closePip() {}, savePipRect() {}, rendererUrl: () => "file://x", restrictNavigation() {},
       };
+      if (name === "./playback") return {
+        bindRenderer() {}, request: async () => ({}), identity: () => ({}), start: async () => {},
+        disconnect: async () => {}, heartbeatNow() {},
+      };
       if (name === "./downloads") return {
         addDownloadListener() {},
         defaultDownloadDir: async () => path.join(root, "downloads"),

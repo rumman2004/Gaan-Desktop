@@ -40,6 +40,7 @@ import {
   FolderPlus,
   Gauge,
   Globe,
+  Headphones,
   Image,
   Infinity as InfinityIcon,
   Info,
@@ -75,6 +76,8 @@ import {
 import { DOWNLOAD_QUALITY_LABEL, LOUDNESS_LABEL, STREAM_QUALITY_LABEL, THEME_LABELS, useSettings, type ThemeMode } from "../stores/settings";
 import { isWindows } from "../lib/platform";
 import { useLibrary } from "../stores/library";
+import { usePlayback } from "../stores/playback";
+import { removeOtherPlaybackDevices, renamePlaybackDevice } from "../services/playbackSync/renderer";
 import { shownName, useSession } from "../lib/session";
 import { displayNameProblem, normalizeDisplayName } from "../lib/account-validators";
 import { askToDisconnectSpotify, connectSpotify, useSpotify } from "../lib/spotify";
@@ -438,6 +441,7 @@ function AccountPane() {
   const toast = useUI((st) => st.toast);
   const openDialog = useUI((st) => st.openDialog);
   const session = useSession();
+  const playback = usePlayback();
   const [status, setStatus] = useState<{ lastSyncAt: number | null; state: SyncState; lastError: string | null } | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -530,6 +534,37 @@ function AccountPane() {
     });
   };
 
+  const renameDevice = (): void => {
+    openDialog({
+      title: "Rename this playback device",
+      body: "Choose a name other devices will recognize (1–64 characters).",
+      initialValue: playback.devices.find((device) => device.deviceId === playback.deviceId)?.name ?? "This computer",
+      placeholder: "Device name",
+      confirmLabel: "Save",
+      onConfirm: (value) => {
+        const name = value.trim();
+        if (!name || name.length > 64) {
+          toast("Device names must be 1–64 characters", "error");
+          return;
+        }
+        void renamePlaybackDevice(name).then(() => toast("Playback device renamed", "success"))
+          .catch((error: unknown) => toast(error instanceof Error ? error.message : "Couldn't rename device", "error"));
+      },
+    });
+  };
+
+  const removeOtherDevices = (): void => {
+    openDialog({
+      title: "Sign out other playback devices?",
+      body: "Other devices will be disconnected from playback and must sign in again to reconnect.",
+      confirmLabel: "Sign out devices",
+      onConfirm: () => {
+        void removeOtherPlaybackDevices().then(() => toast("Other playback devices signed out", "success"))
+          .catch((error: unknown) => toast(error instanceof Error ? error.message : "Couldn't sign out devices", "error"));
+      },
+    });
+  };
+
   // Guests upgrade by re-running onboarding; their local data stays and merges into the account on
   // the first sync.
   const join = async (): Promise<void> => {
@@ -598,6 +633,24 @@ function AccountPane() {
                 {session.mode === "guest" ? "Create account or sign in" : "Sign in or create account"}
               </Button>
             }
+          />
+        </Group>
+      )}
+      {signedIn && (
+        <Group title="Playback devices">
+          <Row
+            icon={Headphones}
+            title="This computer"
+            note={playback.phase === "connected"
+              ? `${playback.devices.length} registered device${playback.devices.length === 1 ? "" : "s"} · ${playback.phase}`
+              : playback.error ?? "Playback device is connecting"}
+            control={<Button disabled={playback.phase !== "connected"} onClick={renameDevice}>Rename</Button>}
+          />
+          <Row
+            icon={LogOut}
+            title="Sign out other devices"
+            note="Disconnect other computers and phones from this account's playback"
+            control={<Button kind="danger" disabled={playback.phase !== "connected" || playback.devices.length < 2} onClick={removeOtherDevices}>Sign out</Button>}
           />
         </Group>
       )}

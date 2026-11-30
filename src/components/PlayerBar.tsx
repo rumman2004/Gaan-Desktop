@@ -23,7 +23,7 @@
  *    / miniplayer / fullscreen — 16px icons white @70% → white on hover
  */
 import { useEffect, useRef, useState } from "react";
-import { Heart, ListMusic, ListPlus, Loader2, Moon, PanelRight, Users } from "lucide-react";
+import { Globe, Heart, Laptop, ListMusic, ListPlus, Loader2, Moon, PanelRight, Smartphone, Users, WifiOff } from "lucide-react";
 import { useRoom } from "../stores/room";
 import {
   SpCheck,
@@ -55,6 +55,10 @@ import { shortTitle } from "../lib/format";
 import { addSongsToPlaylists, newPlaylistWith } from "../lib/devicePlaylists";
 import { FitText } from "./FitText";
 import { SLEEP_MAX_MINUTES, formatSleepLeft, parseSleepMinutes, useSleepTimer } from "../lib/sleepTimer";
+import { usePlayback } from "../stores/playback";
+import { useSession } from "../lib/session";
+import { claimPlayback, startPlaybackSync, transferPlayback } from "../services/playbackSync/renderer";
+import { positionAt } from "../services/playbackSync/math";
 
 /* Transport button — 32×32, 16px glyph, colour-only hover (Spotify). */
 function TransportButton({
@@ -211,6 +215,8 @@ export function PlayerBar() {
   const cycleRepeat = usePlayer((s) => s.cycleRepeat);
   const volume = usePlayer((s) => s.volume);
   const muted = usePlayer((s) => s.muted);
+  const playback = usePlayback();
+  const session = useSession();
 
   const liked = useLibrary((s) => (track ? s.liked.some((t) => t.id === track.id) : false));
   const hideVolumeBar = useSettings((s) => s.hideVolumeBar);
@@ -315,6 +321,51 @@ export function PlayerBar() {
     return off;
   }, []);
   const toggleMiniPlayer = (): void => void window.GAAN?.pipToggle();
+
+  const activeDevice = playback.devices.find((device) => device.active);
+  const playbackLabel = playback.phase === "reconnecting" ? "Reconnecting…" : playback.phase === "error" ? "Playback unavailable" :
+    activeDevice ? `Listening on ${activeDevice.name}` : playback.phase === "connected" ? "No active device" : "Playback offline";
+
+  useEffect(() => {
+    if (session.mode !== "account" || !playback.state?.playing || activeDevice?.deviceId === playback.deviceId) return;
+    const timer = window.setInterval(() => {
+      const state = usePlayback.getState().state;
+      if (!state?.playing) return;
+      usePlayer.setState({ position: positionAt(state, Date.now(), (state.track?.duration || 86400) * 1000) / 1000 });
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, [session.mode, playback.deviceId, playback.state?.activeDeviceId, playback.state?.activeInstanceId, playback.state?.anchorMs, playback.state?.playing, activeDevice?.deviceId]);
+
+  const openDevices = (): void => {
+    const ui = useUI.getState();
+    const localIsOwner = activeDevice?.deviceId === playback.deviceId && activeDevice.instanceId === playback.instanceId;
+    const items: MenuItem[] = [
+      { label: "Playback devices", header: true },
+      ...(playback.phase === "reconnecting" ? [{ label: "Reconnecting…", disabled: true, icon: WifiOff }] : []),
+      {
+        label: "This computer",
+        note: localIsOwner ? "Playing here" : "Take over playback",
+        icon: Laptop,
+        checked: localIsOwner,
+        action: () => { void claimPlayback().catch((error: unknown) => ui.toast(error instanceof Error ? error.message : "Couldn't switch playback", "error")); },
+      },
+      ...playback.devices.filter((device) => device.deviceId !== playback.deviceId).map((device): MenuItem => ({
+        label: device.name,
+        note: `${device.type === "mobile" ? "Mobile" : device.type === "web" ? "Web" : "Desktop"}${device.online ? " · Online" : " · Offline"}`,
+        icon: device.type === "mobile" ? Smartphone : device.type === "web" ? Globe : Laptop,
+        checked: device.active,
+        disabled: !device.online,
+        action: () => { void transferPlayback(device.deviceId).catch((error: unknown) => ui.toast(error instanceof Error ? error.message : "Couldn't switch playback", "error")); },
+      })),
+      ...(playback.phase === "error" || playback.phase === "reconnecting" ? [{
+        label: "Reconnect",
+        separatorBefore: true,
+        action: () => { void startPlaybackSync().catch((error: unknown) => ui.toast(error instanceof Error ? error.message : "Couldn't reconnect", "error")); },
+      }] : []),
+    ];
+    const rect = document.activeElement instanceof HTMLElement ? document.activeElement.getBoundingClientRect() : null;
+    ui.openContextMenu(rect?.left ?? window.innerWidth / 2, rect?.top ?? window.innerHeight / 2, items, { above: true });
+  };
 
   const VolIcon = muted || volume === 0 ? SpVolumeOff : SpVolumeHigh;
 
@@ -429,6 +480,14 @@ export function PlayerBar() {
 
         {/* Right — now playing panel, lyrics, queue, volume, miniplayer, fullscreen. */}
         <div className="flex items-center justify-end">
+          {session.mode === "account" && (
+            <>
+              <span className="mr-1 hidden max-w-32 truncate text-[10px] text-ink-dim xl:block" title={playbackLabel}>{playbackLabel}</span>
+              <BarButton onClick={openDevices} title={playbackLabel} active={!!activeDevice} menu>
+                {playback.phase === "reconnecting" || playback.phase === "error" ? <WifiOff size={16} /> : <Laptop size={16} />}
+              </BarButton>
+            </>
+          )}
           <SleepTimerButton />
           <BarButton
             onClick={toggleRightRail}

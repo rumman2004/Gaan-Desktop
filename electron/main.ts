@@ -23,6 +23,7 @@ import * as stats from "./stats";
 import { naturalScrolling } from "./scroll-direction";
 import { proxyUrlFor, proxyUrlForLocalTrack, setDownloadedFileLookup, startStreamProxy } from "./stream-proxy";
 import * as auth from "./supabase";
+import * as playback from "./playback";
 import * as sync from "./sync";
 import * as updates from "./updater";
 import * as transition from "./data-transition";
@@ -30,6 +31,7 @@ import { buildAppMenu, type MenuCommand, type MenuPlaybackState, type MenuWiring
 import { buildTrayMenu, closeAction } from "./close-to-tray";
 import { placeOnScreen, readWindowState } from "./window-state";
 import type { Track } from "../src/types";
+import { object as isPlaybackPayload, validAction as isPlaybackAction } from "../src/services/playbackSync/validation";
 
 const isDev = !!process.env.VITE_DEV_SERVER_URL;
 const isMac = process.platform === "darwin";
@@ -116,6 +118,7 @@ function startExit(): void {
   downloads.abandonDownloads();
   // Say "left" to a room while the drain below holds the quit; if it doesn't arrive, the next start does.
   void rooms.leaveRoom().catch(() => undefined);
+  void playback.disconnect().catch((err) => console.warn("[GAAN] playback disconnect failed:", err instanceof Error ? err.message : err));
   // Kick off a final push, then persist sync-meta synchronously: quit
   // cannot await the push, but the meta must record any un-synced local
   // edits (changedAt > syncedAt) so the next boot pushes them instead of
@@ -574,6 +577,19 @@ function registerIpc(): void {
     },
   };
   pip.registerPipIpc();
+  playback.bindRenderer((event) => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    mainWindow.webContents.send("playback:event", event);
+  });
+  ipc.handle("playback:request", (_e, action: unknown, payload: unknown, requestId: unknown) => {
+    if (!isPlaybackAction(action) || !isPlaybackPayload(payload) || typeof requestId !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestId)) throw new Error("PLAYBACK_INVALID_PAYLOAD");
+    return playback.request(action, payload, requestId);
+  });
+  ipc.handle("playback:identity", () => playback.identity());
+  ipc.handle("playback:start", () => playback.start());
+  ipc.handle("playback:disconnect", () => playback.disconnect());
+  ipc.on("playback:heartbeat", () => playback.heartbeatNow());
   ipc.handle("music:search", (_e, query: string, light?: boolean) => music.searchAll(query, light === true));
   ipc.handle("music:searchPage", (_e, query: string, filter: music.SearchFilter) =>
     music.searchPage(String(query ?? ""), filter as music.SearchFilter)
@@ -1006,6 +1022,7 @@ function registerIpc(): void {
    */
   const signIn = (authenticate: () => Promise<auth.SessionInfo>) => transition.serializeData(async () => {
     await persist.drainWrites();
+    await playback.disconnect().catch((err) => console.warn("[GAAN] playback handover failed:", err instanceof Error ? err.message : err));
     // A room belongs to the account in it: leave while that account can still say so.
     await rooms.leaveRoom().catch(() => undefined);
     const previous = transition.currentOwner();
@@ -1024,6 +1041,7 @@ function registerIpc(): void {
       console.error("[GAAN] login sync failed (account data not pulled):", err instanceof Error ? err.message : err);
       sync.noteSyncFailure(err);
     });
+    await playback.start().catch((err) => console.warn("[GAAN] playback start failed:", err instanceof Error ? err.message : err));
     mainWindow?.webContents.reload();
     return info;
   });
@@ -1037,6 +1055,7 @@ function registerIpc(): void {
     const name = normalizeDisplayName(text(displayName) ?? "");
     const problem = name ? displayNameProblem(name) : null;
     if (problem) throw new Error(problem);
+    await playback.disconnect().catch((err) => console.warn("[GAAN] playback guest handover failed:", err instanceof Error ? err.message : err));
     await transition.changeOwner("guest", false);
     sync.resetSyncState();
     stats.reloadStore();
@@ -1069,6 +1088,7 @@ function registerIpc(): void {
       sync.noteSyncFailure(err);
     });
     await rooms.leaveRoom().catch(() => undefined);
+    await playback.disconnect().catch((err) => console.warn("[GAAN] playback logout failed:", err instanceof Error ? err.message : err));
     const info = await auth.signOut();
     await transition.changeOwner("guest", false);
     sync.resetSyncState();
@@ -1268,6 +1288,7 @@ if (!gotLock) {
       // pull anything newer (covers offline edits made while signed out of
       // the network, not the guest flow, which never syncs).
       if (auth.sessionInfo().mode === "account") void sync.syncNow().catch(() => undefined);
+      if (auth.sessionInfo().mode === "account") void playback.start().catch((err) => console.warn("[GAAN] playback restore failed:", err instanceof Error ? err.message : err));
       // The account's display name: another device may have changed it, or one saved here goes up now.
       void auth.syncDisplayName().then((changed) => {
         try {
@@ -1280,7 +1301,7 @@ if (!gotLock) {
       void rooms.recover().catch(() => undefined);
     });
     // Back from sleep in a room: measure the clock again and catch up.
-    powerMonitor.on("resume", () => rooms.resync());
+    powerMonitor.on("resume", () => { rooms.resync(); playback.heartbeatNow(); });
     void downloads.defaultDownloadDir().then(approveDir);
     try {
       approveDir(downloads.exportDownloadDir());

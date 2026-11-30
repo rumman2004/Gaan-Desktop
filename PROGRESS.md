@@ -3,9 +3,10 @@
 ## Current boundary
 
 Phase 1 audit and design completed, 2026-11-30. Phase 2 backend implementation
-is complete locally and committed; the shared Supabase project has not changed.
-The mobile project remains read-only and unchanged. Desktop integration, live
-deployment and mobile handoff are still pending.
+is complete locally and committed. Phase 3 desktop integration is implemented
+locally and committed; the shared Supabase project has not changed. The mobile
+project remains read-only and unchanged. Live deployment/verification and the
+mobile handoff are still pending.
 
 ## Phases
 
@@ -13,8 +14,8 @@ deployment and mobile handoff are still pending.
 | --- | --- | --- |
 | 1. Audit | Complete | Entire supabase folder read; desktop auth, IPC, lifecycle, audio, queue, player surfaces and Rooms traced; mobile auth/audio/Rooms/native config inspected read-only; DESIGN.md written. |
 | 2. Backend | Complete locally | Additive migrations, authoritative sessions/leases/commands, payload validation, device/session authorization, presence and scheduled cleanup. Shared deployment is pending. |
-| 3. Desktop | Pending | Portable sync core, main transport/typed IPC, fenced renderer audio and command routing, device picker/settings/status. |
-| 4. Verification | Pending | Backend/core/audio tests, authenticated second-device simulator, type-check/build/full regression suite and actual deployment test results. |
+| 3. Desktop | Complete locally | Portable sync core, main transport/typed IPC, fenced renderer audio and command routing, device picker/settings/status and reconnect handling. |
+| 4. Verification | In progress | Focused PGlite/core/audio/IPC tests, type-check and build pass. Full suite retains the eight baseline failures below. Authenticated live two-device/audio verification is pending. |
 | 5. Mobile handoff | Pending | MOBILE_HANDOFF.md and MOBILE_PROMPT.md describing the implemented contract and exact mobile work. |
 
 ## Baseline evidence
@@ -52,6 +53,11 @@ deployment and mobile handoff are still pending.
   reject attempts to transfer unavailable local audio explicitly.
 - Keep Rooms' existing API and multi-account semantics. Account handover must
   detach old local room state without room_leave removing the new active player.
+- Playback receipts are acknowledgement-only: `commandId`, routing metadata,
+  `ownerEpoch`, resulting `seq`, status, nullable error and timestamps. Commands
+  reconcile authoritative server state and paged queues; renderers never replay
+  command input from a receipt. One shared TypeScript type is imported by both
+  Electron processes; receipt validation rejects an embedded `payload`.
 - Core implementation has no React/Electron/DOM dependencies; native adapters
   reuse mobile's existing modules/gaan-audio rather than introducing a new engine.
 - An old mobile build that never contacts the coordinator cannot obey new account
@@ -77,19 +83,34 @@ deployment and mobile handoff are still pending.
 - Updated [DESIGN.md](DESIGN.md), [SUPABASE_SETUP.md](SUPABASE_SETUP.md), and
   [supabase/schema.sql](supabase/schema.sql) to document the actual contract.
 
+## Phase 3 evidence
+
+- Added `electron/playback.ts`, typed trusted IPC, and one shared portable
+  contract under `src/services/playbackSync/`. Command broadcasts carry compact
+  receipts only; state and queue pages are reconciled before acknowledgement.
+- Added renderer owner/lease fencing, stale-response checks, paginated queue
+  hydration, reconnect status/backoff, restart silence, room-update isolation,
+  local-track origin handling, playback device picker/status, rename and
+  sign-out-other-device controls.
+- Updated the SQL receipt serializer, DESIGN.md, acknowledgement/Realtime SQL
+  assertions, IPC test harnesses, and added focused sync and delayed-audio-gate
+  tests. Added `npm run playback:simulate`, an authenticated two-device script
+  that reads credentials from environment variables and never prints them.
+- `npm run typecheck`, `npm run build`, and 16 focused playback/Rooms regressions
+  passed. Full `npm test`: 828 tests, 820 passed, and the same eight baseline
+  failures listed above (five intro, one IPC fuzz abbreviation helper, two
+  settings-view tests). The new playback test harnesses and IPC safety tests pass.
+- A lint script/configuration does not exist. The live simulator was not run:
+  migrations are undeployed and no authorized test credentials were supplied.
+
 ## Exact next steps
 
-1. Implement Phase 3: portable sync core, main Supabase transport, typed IPC,
-   renderer ownership/lease fencing and command routing, then device picker,
-   player status and account settings controls.
-2. Add core/audio tests and an authenticated second-device simulator. Do not
-   call local PGlite verification a live deployment result.
-3. Run type-check, full test suite and build; preserve the eight baseline test
-   failures unless a directly introduced regression changes them.
-4. Deploy migrations 0006 and 0007 to a real Supabase project, verify both Cron
-   jobs, then run the authenticated two-device/audio checklist.
-5. Write MOBILE_HANDOFF.md and MOBILE_PROMPT.md only after desktop contract and
-   implementation names are final.
+1. Deploy migrations 0006 and 0007 to a real Supabase project and verify both
+   Cron jobs.
+2. Run `npm run playback:simulate` with an authorized test account and perform
+   the authenticated two-device/audio checklist; record only real results.
+3. Write MOBILE_HANDOFF.md and MOBILE_PROMPT.md from the now-stable desktop
+   contract; do not edit the mobile repository without authorization.
 
 ## Resume rule
 

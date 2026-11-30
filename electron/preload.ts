@@ -6,6 +6,7 @@ import type {
 } from "../src/types";
 import type { LocalTrack } from "./local-library";
 import type { UpdateState } from "./updater";
+import type { PlaybackAction, PlaybackEvent, PlaybackResponse } from "../src/services/playbackSync/types";
 import { version as appVersion } from "../package.json";
 
 // The PiP window loads this same preload but its scope requests are rejected
@@ -231,6 +232,17 @@ const api = {
   authSkipUsername: (displayName?: string) => ipcRenderer.invoke("auth:skipUsername", displayName),
   authSetDisplayName: (name: string) => ipcRenderer.invoke("auth:setDisplayName", name),
   authSignOut: () => ipcRenderer.invoke("auth:signOut"),
+  playbackRequest: (action: PlaybackAction, payload: Record<string, unknown>, requestId: string): Promise<PlaybackResponse> =>
+    ipcRenderer.invoke("playback:request", action, payload, requestId),
+  playbackIdentity: (): Promise<{ deviceId: string; instanceId: string }> => ipcRenderer.invoke("playback:identity"),
+  playbackStart: (): Promise<void> => ipcRenderer.invoke("playback:start"),
+  playbackDisconnect: (): Promise<void> => ipcRenderer.invoke("playback:disconnect"),
+  playbackHeartbeat: (): void => ipcRenderer.send("playback:heartbeat"),
+  onPlaybackEvent: (cb: (event: PlaybackEvent) => void): (() => void) => {
+    const listener = (_e: unknown, event: PlaybackEvent): void => cb(event);
+    ipcRenderer.on("playback:event", listener as never);
+    return () => ipcRenderer.removeListener("playback:event", listener as never);
+  },
   onAuthChanged: (cb: (info: { mode: string | null; userId: string | null; username: string | null; freshInstall?: boolean }) => void): (() => void) => {
     const listener = (_e: unknown, info: { mode: string | null; userId: string | null; username: string | null; freshInstall?: boolean }): void => cb(info);
     ipcRenderer.on("auth:changed", listener as never);
