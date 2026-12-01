@@ -4,19 +4,22 @@
 
 Phase 1 audit and design completed, 2026-11-30. Phase 2 backend implementation
 is complete locally and committed. Phase 3 desktop integration is implemented
-locally and committed; the shared Supabase project has not changed. The mobile
-project remains read-only and unchanged. Live deployment/verification and the
-mobile handoff are still pending.
+locally and committed (accepted d586dcb). The user reports enabling pg_cron and
+running migrations 0006 then 0007 in SQL Editor; this has not been independently
+verified. Phase 4 offline verification is complete, 2026-12-01; live verification
+is explicitly deferred because test accounts are not available. No live backend
+requests or Electron sessions were run. The mobile project remains read-only and
+unchanged. Phase 5 provisional handoff is next.
 
 ## Phases
 
 | Phase | Status | Deliverable |
 | --- | --- | --- |
 | 1. Audit | Complete | Entire supabase folder read; desktop auth, IPC, lifecycle, audio, queue, player surfaces and Rooms traced; mobile auth/audio/Rooms/native config inspected read-only; DESIGN.md written. |
-| 2. Backend | Complete locally | Additive migrations, authoritative sessions/leases/commands, payload validation, device/session authorization, presence and scheduled cleanup. Shared deployment is pending. |
+| 2. Backend | Complete locally; deployment user-reported | Additive migrations, authoritative sessions/leases/commands, payload validation, device/session authorization, presence and scheduled cleanup. User reports 0006/0007 installed; live/Cron execution unverified. |
 | 3. Desktop | Complete locally | Portable sync core, main transport/typed IPC, fenced renderer audio and command routing, device picker/settings/status and reconnect handling. |
-| 4. Verification | In progress | Focused PGlite/core/audio/IPC tests, type-check and build pass. Full suite retains the eight baseline failures below. Authenticated live two-device/audio verification is pending. |
-| 5. Mobile handoff | Pending | MOBILE_HANDOFF.md and MOBILE_PROMPT.md describing the implemented contract and exact mobile work. |
+| 4. Verification | Offline complete; live deferred | Extended environment-only live runner, offline regressions, exact historical baseline comparison and LIVE_TEST_RUNBOOK.md. No live test marked passed. |
+| 5. Mobile handoff | Pending provisional deliverable | MOBILE_HANDOFF.md, MOBILE_PROMPT.md and portable source bundle; contract remains provisional until the live runbook passes. |
 
 ## Baseline evidence
 
@@ -31,8 +34,9 @@ mobile handoff are still pending.
   and :176 (undefined click target).
 - No desktop lint script or ESLint configuration exists. Do not invent a passing
   lint result.
-- No database migration has been applied; no live two-device/audio verification
-  has taken place. Do not mark those checks complete from local SQL tests alone.
+- At the initial audit no database migration had been applied. As of 2026-12-01
+  the user reports 0006/0007 applied; no independent deployment/Cron or live
+  two-device/audio verification has taken place. Local SQL tests do not prove it.
 
 ## Decisions to preserve
 
@@ -63,6 +67,9 @@ mobile handoff are still pending.
 - An old mobile build that never contacts the coordinator cannot obey new account
   ownership; document this rollout limit. Strict account leases stop on network
   loss; guest offline/local playback remains available.
+- Known limitation: remove/remove_others revoke playback registrations and
+  tombstone distinct Auth sessions for playback only. They do not invalidate
+  Supabase Auth sessions or globally log out legacy mobile/account features.
 
 ## Phase 2 evidence
 
@@ -103,14 +110,47 @@ mobile handoff are still pending.
 - A lint script/configuration does not exist. The live simulator was not run:
   migrations are undeployed and no authorized test credentials were supplied.
 
+## Phase 4 offline evidence (2026-12-01)
+
+- Extended `scripts/playback-second-device.mjs`: existing token smoke command
+  preserved; `--full` covers private Realtime, account-B isolation, owner races,
+  all 18 commands, paging/idempotence/stale edits, offline target, Cron expiry,
+  backoff/resync, token rejection/restoration/refresh, revocation and server-side
+  restart state. `--desktop` waits for actual Electron acknowledgements;
+  `--check-config` and missing-variable exits never access the network.
+- Credentials are environment-only and redacted from diagnostics. Full mode
+  uses two independently authenticated sessions for A plus a distinct account B
+  and a genuinely expired A-session JWT with a valid refresh token. Real audio,
+  native lifecycle and natural token expiry remain manual live requirements.
+- Added nine simulator regression tests and one production-PGlite integration
+  test running the runner's assertions for all 18 commands. No dependency or
+  application playback contract changes were needed.
+- `npm run typecheck`: PASS. `npm run build`: PASS with a deliberately unroutable
+  project URL/key in build environment. Existing Vite/resource/chunk warnings
+  remain. No Electron app was started and no real backend was accessed.
+- Focused playback/Rooms/advisor/simulator command: 77 tests, 77 PASS.
+- Full `npm test`: 838 tests, 830 PASS, eight FAIL; same eight failure names as
+  the historical runs below. No lint script/config exists.
+- Detached worktrees at **493a528** and **d672cd2** each ran the three affected
+  test files: 28 tests, 20 PASS, eight FAIL, exit 1. Compared by exact test name,
+  all eight match the current full suite (five intro, IPC fuzz abbreviation
+  overflow, two settings-view tests). Same installed dependencies were shared
+  via temporary junctions; historical dependency installation was not rerun.
+  Temporary worktrees/junctions were removed; main work remained intact.
+- `LIVE_TEST_RUNBOOK.md` records the exact eight-name comparison, environment
+  variables, future live commands, Cron checks/rollback, manual audio/restart/
+  token-expiry checks and a NOT RUN/BLOCKED result table. Global Auth logout is
+  explicitly BLOCKED by current semantics, not passed as playback revocation.
+
 ## Exact next steps
 
-1. Deploy migrations 0006 and 0007 to a real Supabase project and verify both
-   Cron jobs.
-2. Run `npm run playback:simulate` with an authorized test account and perform
-   the authenticated two-device/audio checklist; record only real results.
-3. Write MOBILE_HANDOFF.md and MOBILE_PROMPT.md from the now-stable desktop
-   contract; do not edit the mobile repository without authorization.
+1. Complete the provisional Phase 5 handoff and portable bundle in the desktop
+   repository, with its own commit. Do not modify the mobile project.
+2. When test accounts exist and live work is explicitly authorized, follow
+   LIVE_TEST_RUNBOOK.md to verify reported deployment/Cron and all live scenarios.
+   Current instruction: do NOT run anything against the live backend.
+3. Resolve/agree the playback-only remove/remove_others limitation before claiming
+   global Auth logout; retain the provisional banner until live acceptance passes.
 
 ## Resume rule
 

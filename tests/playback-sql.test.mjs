@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
+import { verifyCommands, queueFor } from "../scripts/playback-second-device.mjs";
 
 const CORE = await readFile(new URL("../supabase/migrations/0006-playback-devices.sql", import.meta.url), "utf8");
 const CLEANUP = await readFile(new URL("../supabase/migrations/0007-playback-cleanup.sql", import.meta.url), "utf8");
@@ -54,6 +55,29 @@ const uuid = (n) => `40000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const snapshot = (queue, index = 0, positionMs = 0, playing = false, volume = 0.8, shuffle = false, repeat = "off") => ({
   queue, index, positionMs, playing, volume, muted: false, shuffle, repeat, playbackRate: 1,
   autoplayCount: 0, unshuffled: null, playingFrom: null,
+});
+
+test("live simulator assertions cover all 18 commands against the offline production SQL reducer", async () => {
+  const { db, call, register } = await setup();
+  const checked = [];
+  try {
+    await register("alice"); await register("alice2");
+    const claimed = await call("alice", "claim", { snapshot: snapshot([track(1), track(2), track(3), track(4)]) });
+    const send = async (payload) => {
+      await call("alice", "heartbeat"); await call("alice2", "heartbeat");
+      await call("alice", "lease", { epoch: claimed.state.ownerEpoch });
+      const current = (await call("alice2", "get")).state;
+      if (["queue_move", "queue_remove", "queue_clear"].includes(payload.type)) payload = { ...payload, expectedSeq: current.seq };
+      const response = await call("alice2", "command", payload);
+      const queue = await queueFor({ call: (action, values) => call("alice", action, values) }, response.state);
+      await call("alice", "ack", { commandId: response.command.commandId, epoch: response.command.ownerEpoch, seq: response.command.seq, status: "applied" });
+      return { ...response, queue };
+    };
+    await verifyCommands(send, [track(1), track(2), track(3), track(4)], async (name, operation) => {
+      await operation(); checked.push(name.replace("command: ", ""));
+    });
+    assert.deepEqual(checked.sort(), ["play", "pause", "resume", "next", "previous", "seek", "volume", "volume_up", "volume_down", "mute", "shuffle", "repeat", "play_track", "play_queue", "queue_add", "queue_move", "queue_remove", "queue_clear"].sort());
+  } finally { await db.close(); }
 });
 
 async function setup() {
