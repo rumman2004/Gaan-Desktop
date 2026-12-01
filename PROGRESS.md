@@ -9,7 +9,9 @@ running migrations 0006 then 0007 in SQL Editor; this has not been independently
 verified. Phase 4 offline verification is complete, 2026-12-01; live verification
 is explicitly deferred because test accounts are not available. No live backend
 requests or Electron sessions were run. The mobile project remains read-only and
-unchanged. Phase 5 provisional handoff is next.
+unchanged. Phase 5 provisional handoff is complete locally, including the source
+bundle and self-contained mobile prompt; the contract remains provisional until
+the live runbook passes.
 
 ## Phases
 
@@ -18,8 +20,8 @@ unchanged. Phase 5 provisional handoff is next.
 | 1. Audit | Complete | Entire supabase folder read; desktop auth, IPC, lifecycle, audio, queue, player surfaces and Rooms traced; mobile auth/audio/Rooms/native config inspected read-only; DESIGN.md written. |
 | 2. Backend | Complete locally; deployment user-reported | Additive migrations, authoritative sessions/leases/commands, payload validation, device/session authorization, presence and scheduled cleanup. User reports 0006/0007 installed; live/Cron execution unverified. |
 | 3. Desktop | Complete locally | Portable sync core, main transport/typed IPC, fenced renderer audio and command routing, device picker/settings/status and reconnect handling. |
-| 4. Verification | Offline complete; live deferred | Extended environment-only live runner, offline regressions, exact historical baseline comparison and LIVE_TEST_RUNBOOK.md. No live test marked passed. |
-| 5. Mobile handoff | Pending provisional deliverable | MOBILE_HANDOFF.md, MOBILE_PROMPT.md and portable source bundle; contract remains provisional until the live runbook passes. |
+| 4. Verification | Offline complete and committed (4a065e8); live deferred | Extended environment-only live runner, offline regressions, exact historical baseline comparison and LIVE_TEST_RUNBOOK.md. No live test marked passed. |
+| 5. Mobile handoff | Provisional deliverable complete | MOBILE_HANDOFF.md, MOBILE_PROMPT.md and mobile-handoff source bundle; contract remains provisional until the live runbook passes. |
 
 ## Baseline evidence
 
@@ -142,15 +144,46 @@ unchanged. Phase 5 provisional handoff is next.
   token-expiry checks and a NOT RUN/BLOCKED result table. Global Auth logout is
   explicitly BLOCKED by current semantics, not passed as playback revocation.
 
+## Phase 5 provisional handoff evidence (2026-12-01)
+
+- Added `MOBILE_HANDOFF.md` with the implemented SQL/RPC/event contract, exact
+  payload-free PlaybackCommandReceipt, state machine/Mermaid diagram, migration/
+  Cron/rollback details, portable-vs-platform mapping, native Android/iOS work,
+  complete lifecycle/auth/UI/audio requirements and a mobile acceptance checklist.
+- Added self-contained `MOBILE_PROMPT.md` with the same phased/no-stubs rules,
+  existing mobile integration points, native fencing/stop barriers, offline-first
+  validation and the explicit prohibition on live backend work without new user
+  authorization. Both documents begin with the exact requested PROVISIONAL banner.
+- Created `mobile-handoff/src/services/playbackSync/` containing byte-identical
+  copies of types.ts, math.ts, validation.ts, intent.ts and service.ts. Extracted
+  the Track dependency into `mobile-handoff/src/types.ts`; merge it into mobile's
+  existing type module rather than overwriting unrelated mobile types.
+- Verified all five SHA-256 copy comparisons, matching Track property/type shape,
+  exact documented receipt declarations, local Markdown links and banners.
+  Standalone strict TypeScript compilation of the bundle passed. Focused offline
+  simulator/core rerun: 12/12 passed; no new application behavior was changed.
+- Documented that the copied service registers type desktop unless the mobile
+  transport normalizes it to mobile; native UUID/clock compatibility and real
+  native silence/completion barriers must be implemented in the mobile port.
+- Desktop lease silence currently relies on renderer timers/audio gating; no
+  independent main-process native watchdog is implemented. Suspended-renderer
+  silence remains a live acceptance requirement. Mobile must implement native
+  ownership deadlines for background/suspended-JS audio, not copy that limitation.
+- Corrected the live Electron QA instructions to use the existing gui-launcher:
+  GAAN_GUI_PROFILE alone with ordinary npm start does not isolate userData.
+- No mobile files were changed, no live backend calls were made, no live Electron
+  session was started, and no secret/test account was created or committed.
+
 ## Exact next steps
 
-1. Complete the provisional Phase 5 handoff and portable bundle in the desktop
-   repository, with its own commit. Do not modify the mobile project.
-2. When test accounts exist and live work is explicitly authorized, follow
+1. When test accounts exist and live work is explicitly authorized, follow
    LIVE_TEST_RUNBOOK.md to verify reported deployment/Cron and all live scenarios.
    Current instruction: do NOT run anything against the live backend.
-3. Resolve/agree the playback-only remove/remove_others limitation before claiming
+2. Resolve/agree the playback-only remove/remove_others limitation before claiming
    global Auth logout; retain the provisional banner until live acceptance passes.
+3. Give MOBILE_HANDOFF.md, MOBILE_PROMPT.md, LIVE_TEST_RUNBOOK.md and the physical
+   mobile-handoff source bundle to the mobile implementer. This desktop task does
+   not authorize mobile repository edits or claim mobile integration is complete.
 
 ## Resume rule
 

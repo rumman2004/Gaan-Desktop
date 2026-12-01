@@ -140,7 +140,9 @@ order by last_seen desc;
 
 ```powershell
 npm run build
-npm start
+$env:GAAN_GUI_PROFILE = 'D:\Gaan-QA\player-1'
+$env:GAAN_ALLOW_MULTI = '1'
+.\node_modules\.bin\electron.cmd .\scripts\gui-launcher.cjs
 ```
 
 Sign in to A, explicitly start a real catalogue track on the desktop, then in a
@@ -203,10 +205,12 @@ touch Auth/Rooms/base data. Retention deletions need backups to recover.
 
 Use two isolated QA installations/computers or one Electron player and the
 script. Do not delete an existing user's profile or kill unrelated processes.
-The main process accepts `GAAN_GUI_PROFILE` for a dedicated userData directory;
-multiple local instances additionally require `GAAN_ALLOW_MULTI=1`. Set these
-per process and use distinct absolute directories. Keep all real-user windows
-outside this experiment.
+The existing `scripts/gui-launcher.cjs` redirects userData, sessionData, downloads
+and music into `GAAN_GUI_PROFILE`; use that launcher as shown above, with a
+dedicated absolute QA directory. **Setting GAAN_GUI_PROFILE and running ordinary
+npm start alone does not isolate userData.** Multiple local instances additionally
+require `GAAN_ALLOW_MULTI=1`. Set these per process and use distinct directories.
+Keep all real-user windows outside this experiment.
 
 1. **Claim/transfer and simultaneous play:** start A1 audibly, claim on A2,
    then transfer while playing at a known position. A1 must become a silent
