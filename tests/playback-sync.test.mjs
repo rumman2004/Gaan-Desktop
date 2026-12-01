@@ -97,6 +97,8 @@ test("command events reconcile the authoritative queue once and acknowledge the 
   assert.equal(h.calls.some((call) => call.action === "execute"), false, "the receipt is never re-executed");
 
   h.setReceipts([command]);
+  const observedReceipts = [];
+  const offReceipt = service.onReceipt((receipt) => observedReceipts.push(receipt));
   for (const listener of h.listeners) listener({ event: "command", payload: command });
   await new Promise((resolve) => setTimeout(resolve, 0));
   for (const listener of h.listeners) listener({ event: "command", payload: command });
@@ -105,6 +107,8 @@ test("command events reconcile the authoritative queue once and acknowledge the 
   assert.deepEqual(h.acknowledgments[0], {
     commandId: command.commandId, epoch: command.ownerEpoch, seq: command.seq, status: "applied",
   });
+  assert.ok(observedReceipts.some((receipt) => receipt.commandId === command.commandId), "selection observers receive validated core receipts");
+  offReceipt();
   service.stop();
 });
 

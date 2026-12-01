@@ -185,6 +185,96 @@ the live runbook passes.
    mobile-handoff source bundle to the mobile implementer. This desktop task does
    not authorize mobile repository edits or claim mobile integration is complete.
 
+## Quick device switch feature (offline verification; live NOT RUN)
+
+- Added distinct player-bar device icon/picker/row/type icon; the Rooms people
+  button remains separate. Device button sits directly left of volume, accent
+  indicates a remote owner and dot marks other online devices. `Playing on …`
+  appears beside track metadata while remote. Narrow widths swap to overflow and
+  wrap tool controls without overlap.
+- Shared `connectDevices.ts` selection controller and `useConnectDevices.ts`
+  React hook consume current playback state and `PlaybackSyncService.onReceipt`;
+  desktop UI never calls Supabase/transport. Existing `transfer` RPC and
+  PlaybackCommandReceipt are sufficient; no backend contract/schema changes.
+  Added only a client-side receipt observer for terminal status.
+- Picker provides This device first, live online/stale filtering, active/Playing
+  indicator, two help disclosures, empty/disconnected/retry states, Escape,
+  outside-click and close behavior. Applied transfer receipt required for
+  Connected; failures/timeouts remain inline; no optimistic ownership rollback.
+  Newer epoch/owner clears a stale successful selection.
+- Copied `connectDevices.ts` and `useConnectDevices.ts` into the handoff folder;
+  updated both mobile documents and bundle readme with bottom-sheet/mini-player
+  requirements and shared logic port guidance. Runbook adds live phone/back
+  transfer, live appearance/disappearance/offline filter and third takeover cases.
+- Added quick-switch regressions for order/active status, online/stale filtering,
+  live updates/freshness expiry, matching/early applied receipts, RPC failure,
+  timeout/late receipt, third-owner takeover, empty UI and click-to-transfer.
+  Browser-tested a local in-memory fixture at 480/800/1000/1160/1280/1440 CSS px:
+  no overlaps/page horizontal overflow, correct volume placement, overflow icon
+  and popover within viewport. This is not live backend/device verification.
+- Earlier check, before the final offline-owner correction: focused playback/
+  Rooms/advisor/simulator **84/84 PASS**; typecheck/build PASS in guest-only mode;
+  full `npm test` **845 tests, 837 pass, 8 fail**. Final results are below.
+- Mobile repository remains unchanged. No live backend calls, no live Electron
+  launch or account data operations occurred.
+
+### Final quick-switch verification (2026-12-01 UTC)
+
+- Removed the desktop filter's exception that retained an offline remote owner.
+  Remote rows now require `online === true` and `lastSeenMs > serverNow - 20000`,
+  including the authoritative owner. Active status additionally requires that
+  fresh online row to match both authoritative device and instance IDs. The local
+  row remains first when offline but is disabled, says Offline and is not active.
+  This prevents cached ownership from showing a false Playing on <device> label,
+  remote button accent or stale active picker highlight while presence is offline
+  or expired. Server ownership and the backend contract are unchanged.
+- Added three focused regressions: offline/expired remote and local owners cannot
+  be active or selected; the real useConnectDevices hook clears owner state on
+  presence updates and timer expiry; rendered PlayerBar plus the open picker
+  remove Playing on Pixel 8, remote accent, online dot and active/aria-current
+  highlights when that owner goes offline. The UI test verifies the online state
+  first, so absence assertions cannot pass merely because the UI never rendered.
+
+| Check on the final application tree | Passed | Failed | Result |
+| --- | --- | --- | --- |
+| `npm run typecheck` | n/a | 0 | PASS, exit 0 |
+| `npm run build` | n/a | 0 | PASS, exit 0; unroutable test Supabase configuration |
+| Playback and Rooms (`tests/playback*.test.mjs tests/room*.test.mjs`) | 70 | 0 | PASS |
+| Connect controller/list, hook and components (`tests/connect-devices.test.mjs`) | 10 | 0 | PASS (7 controller/list, 1 hook, 2 component tests) |
+| Standalone strict TypeScript check of the portable mobile bundle | n/a | 0 | PASS, exit 0 |
+| Final full `npm test` (848 tests) | 840 | 8 | Expected baseline failure, exit 1; no skipped/cancelled tests |
+
+- Compared all eight full-suite failure names case-sensitively with the exact
+  historical baseline table in LIVE_TEST_RUNBOOK.md: identical sets, with no
+  additional or missing names. Exact current failures:
+  - its markup: the tile with the light's canvas and the mark, then the wordmark letter by letter in reading order
+  - the mark draws itself in white light: no colour in the light show or the mark
+  - the light show keeps the brand kit's own clock and tracks
+  - the shell and the mark never move by a transform animation, which Chromium draws pixelated while it runs
+  - it ends only when it has played and the app is ready; then the logo lands on the app's own
+  - every IPC handler survives the hostile-input matrix without non-Error throws
+  - Settings opens on Account, with every category in the rail and you at the top of it
+  - a choice, a switch row and a picker each change their setting
+- Preserve the first run's result: 848 total, 839 pass, 9 fail. Its extra failure
+  was the unchanged real-timer test `nothing goes idle while a button is held;
+  the release starts the wait over` in tests/fullscreen-idle.test.mjs. That file
+  passed 6/6 in isolation; an unmodified full-suite rerun then produced the final
+  840/8 result above. No fullscreen/idle source or tests were changed.
+- Both MOBILE_HANDOFF.md and MOBILE_PROMPT.md retain the exact PROVISIONAL banner
+  as their first line. All seven bundled files (types, math, validation, intent,
+  service, connectDevices and useConnectDevices) match desktop byte-for-byte by
+  SHA-256; the hook, controller interfaces and playback types are present.
+- `git status --short`, `git diff --stat`, untracked-file enumeration and
+  `git diff --check` inspected. Scope is PlayerBar, the four picker components,
+  connect-device logic (including receipt observers in renderer/service), their
+  tests, the three requested documents, mobile-handoff and this progress log.
+  **Additional literal path flagged:** src/index.css contains only the matching
+  player-bar responsiveness and picker/button/row styles (84 added lines); it is
+  included because the quick-switch UI depends on them. No other paths changed.
+- Existing build warnings remain; no lint script/config exists. All live tests
+  remain NOT RUN, provisional status is unchanged, and the mobile project was
+  not edited. No live backend request or Electron app was started in this pass.
+
 ## Resume rule
 
 Continue from this file and DESIGN.md. Inspect git status first and preserve

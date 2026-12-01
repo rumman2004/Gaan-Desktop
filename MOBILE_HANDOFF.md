@@ -40,11 +40,11 @@ service-role client credential or second authentication flow.
 | Area | Desktop sources and responsibility |
 | --- | --- |
 | Authoritative database | [0006-playback-devices.sql](supabase/migrations/0006-playback-devices.sql): registry, state, reducers, receipts, fencing, authorization; [0007-playback-cleanup.sql](supabase/migrations/0007-playback-cleanup.sql): expiry/presence/retention jobs. Exact DDL remains in these files. |
-| Portable core | [types.ts](src/services/playbackSync/types.ts), [math.ts](src/services/playbackSync/math.ts), [validation.ts](src/services/playbackSync/validation.ts), [intent.ts](src/services/playbackSync/intent.ts), [service.ts](src/services/playbackSync/service.ts). |
+| Portable core | [types.ts](src/services/playbackSync/types.ts), [math.ts](src/services/playbackSync/math.ts), [validation.ts](src/services/playbackSync/validation.ts), [intent.ts](src/services/playbackSync/intent.ts), [service.ts](src/services/playbackSync/service.ts), [connectDevices.ts](src/services/playbackSync/connectDevices.ts), [useConnectDevices.ts](src/services/playbackSync/useConnectDevices.ts). |
 | Auth/transport | [electron/supabase.ts](electron/supabase.ts) owns existing refresh/sealed credentials; [electron/playback.ts](electron/playback.ts) owns stable playback UUID, instance, heartbeat, private subscription and retries. |
 | Electron boundary | [electron/main.ts](electron/main.ts), [electron/preload.ts](electron/preload.ts), [src/lib/bridge.ts](src/lib/bridge.ts): trusted typed IPC, lifecycle and renderer event delivery. |
 | Player integration | [renderer.ts](src/services/playbackSync/renderer.ts), [src/stores/player.ts](src/stores/player.ts), [src/stores/playback.ts](src/stores/playback.ts), [src/lib/audio.ts](src/lib/audio.ts), [src/lib/playback-audio-gate.ts](src/lib/playback-audio-gate.ts), [src/App.tsx](src/App.tsx): intent routing, authoritative hydration, silence, lease gates and startup. |
-| UI | [src/components/PlayerBar.tsx](src/components/PlayerBar.tsx), [src/views/SettingsView.tsx](src/views/SettingsView.tsx): inline device menu, active label, connection status and device settings. |
+| UI | [DeviceSwitchButton.tsx](src/components/DeviceSwitchButton.tsx), [DevicePicker.tsx](src/components/DevicePicker.tsx), [DeviceRow.tsx](src/components/DeviceRow.tsx), [DeviceTypeIcon.tsx](src/components/DeviceTypeIcon.tsx), [src/components/PlayerBar.tsx](src/components/PlayerBar.tsx), [src/views/SettingsView.tsx](src/views/SettingsView.tsx): connect picker, active label, connection status and device settings. Desktop-only adapter: [connectDesktop.ts](src/services/playbackSync/connectDesktop.ts). |
 | Rooms | [src/lib/roomSync.ts](src/lib/roomSync.ts), [src/stores/room.ts](src/stores/room.ts), [electron/rooms.ts](electron/rooms.ts): preserve existing multi-account timeline; same-account handover must not call room_leave on behalf of the new player. |
 | Tests/tooling | [tests/playback-sql.test.mjs](tests/playback-sql.test.mjs), [tests/playback-sync.test.mjs](tests/playback-sync.test.mjs), [tests/playback-audio-gate.test.mjs](tests/playback-audio-gate.test.mjs), [tests/playback-simulator.test.mjs](tests/playback-simulator.test.mjs), existing Rooms tests, [scripts/playback-second-device.mjs](scripts/playback-second-device.mjs). |
 | Operational docs | [DESIGN.md](DESIGN.md), [PROGRESS.md](PROGRESS.md), [SUPABASE_SETUP.md](SUPABASE_SETUP.md), [LIVE_TEST_RUNBOOK.md](LIVE_TEST_RUNBOOK.md). |
@@ -471,7 +471,7 @@ document. Do not copy that limitation into mobile's native background player.
 ## Portable files and required native adaptations
 
 The requested physical bundle exists at [mobile-handoff/](mobile-handoff/).
-Its five core files are unchanged copies, with a standalone Track dependency in
+Its five core files plus quick-switch controller/hook are exact source copies, with a standalone Track dependency in
 `mobile-handoff/src/types.ts`; imports of `../../types` resolve without importing
 the desktop's unrelated types. Merge Track into mobile's existing type module,
 never replace the whole module. See its [README](mobile-handoff/README.md).
@@ -483,6 +483,7 @@ never replace the whole module. See its [README](mobile-handoff/README.md).
 | validation.ts: runtime guards, especially payload-free receipt | Private channel lifecycle, heartbeat, resubscribe, explicit token setAuth |
 | intent.ts: internal-apply guard and shared intent types | Zustand/native player routing, all UI/media controls, notifications |
 | service.ts: authoritative hydration/reconciliation, ownership, acknowledgements | `PlaybackAudioAdapter` using mobile `modules/gaan-audio`; native safety watchdog |
+| connectDevices.ts and useConnectDevices.ts: selection types/controller and React hook | Mobile adapter for ConnectDevicesSource and native bottom sheet; do not copy connectDesktop.ts |
 | Track type dependency | AppState/network/background/sleep/wake and account transition lifecycle |
 
 Do not copy electron/playback.ts, main/preload/IPC, safeStorage, renderer.ts,
@@ -582,6 +583,57 @@ Remove labels must explain playback-only revocation. A product "log out all
 other devices" feature is not complete until actual Auth sessions are revoked
 through an authorized server-side design and all legacy clients behave as
 required. Never embed a service-role key to implement it in mobile.
+
+### Quick device switch on mobile
+
+Add a distinct "Connect to a device" icon in the full-screen player immediately
+next to its volume control, plus a compact icon in the floating mini player.
+Both use the same controller/hook instance, show accent when playback is on
+another device and a small online-device badge. Do not reuse the people/Rooms
+icon or show fictitious devices. Display Playing on <device> in both remote
+player surfaces. All volume and queue controls continue to target the active
+device, not the local phone or its system volume.
+
+Open a gesture-friendly bottom sheet, preferably `@gorhom/bottom-sheet` with the
+already-present react-native-gesture-handler and Reanimated, using the installed
+mobile SDK's compatible versions. Add it only during authorized mobile work.
+Support pan-to-dismiss, backdrop/close dismissal, safe areas and screen-reader
+focus. Header: Connect to a device. First row: This phone with real name/type;
+then only fresh online same-account devices, active first among the others.
+An offline or >=20-second-stale remote owner is excluded even if the server still
+names it as owner. Keep This phone visible when offline, disabled and without an
+active highlight. Clear Playing on <device>, remote accent and stale active
+highlight as soon as the owner's presence becomes ineligible.
+Active highlight uses theme/cover tint plus equalizer/Playing (respect reduced
+motion); other rows say Available. Show Connecting, Connected and inline error
+states, loading/disconnected status and Retry, plus the same no-other-devices
+message and same-account/online help rows. Touch targets are at least 44pt with
+accessibility labels and state announcements; use existing expo-haptics for
+selection feedback, respecting OS/user preferences.
+
+Port the exact `connectDevices.ts` logic/types and React `useConnectDevices`
+wrapper from the bundle. Construct one ConnectDevicesController from the mobile
+service adapter (getState, subscribe, onReceipt, transfer and retry). `onReceipt`
+must subscribe to PlaybackSyncService.onReceipt, including terminal receipts;
+the React hook must not create another channel or call Supabase directly. The
+desktop-only connectDesktop.ts and DOM components are reference implementations.
+
+Selection uses the existing **transfer** action for both directions, retaining
+server queue/track/position. It does not use claim to overwrite the queue when
+selecting This phone. A matching applied PlaybackCommandReceipt is required for
+success; pending RPC acceptance is insufficient. The controller handles early
+receipts, stale/offline filtering, 20-second selection timeout, error messages,
+account-instance changes and newer takeovers. Do not add a new event shape,
+optimistic owner or local success timer. Its 20-second UI timeout does not cancel
+or roll back the backend; keep showing authoritative state and permit retry.
+
+Becoming remote must stop/fence both local decks and acknowledge silence before
+the target obtains audio permission. Becoming active must obtain its lease,
+apply native audio, acknowledge actual success, maintain background playback and
+lock-screen controls. A third device takeover while the sheet is open must
+update active highlight, mini-player label and volume target live. Freshness is
+computed against server time plus a monotonic clock and removes stale targets
+even before the next event; no manual refresh is required.
 
 ### Phone as active player and native audio enforcement
 
@@ -709,6 +761,16 @@ The desktop simulator's fabricated acknowledgement is not mobile-native proof.
 
 - [ ] Copy/import typecheck; exact payload-free receipt and strict runtime guards;
   Track sanitization; UUID/monotonic clock available on Android and iOS.
+- [ ] Quick device switch on mobile: mini/full-player icons next to volume,
+  shared controller, accessible 44pt/haptic/reduced-motion bottom sheet, This
+  phone first, only fresh online devices, badge and active/equalizer states.
+- [ ] Picker phone -> desktop -> phone transfer, same queue/position and actual
+  old-audio silence; pending/applied/failure/20-second timeout/late-ack behavior;
+  unavailable local track, empty/help/loading/error/retry and gesture dismissal.
+- [ ] Picker devices appear/disappear without refresh; stale devices cannot be
+  selected; an offline/stale owner leaves no Playing on label or active highlight;
+  third-device takeover updates highlight/remote labels/volume on both
+  player surfaces; background/lock-screen controls retain ownership fencing.
 - [ ] Stable UUID/name across logout/reinstall policy/restart; new instance per
   process; one device across screens/service; type mobile; rename/empty picker.
 - [ ] Register/heartbeat/get and legitimate offline-to-online recovery; 5-second
@@ -755,3 +817,40 @@ The desktop simulator's fabricated acknowledgement is not mobile-native proof.
 - [ ] [LIVE_TEST_RUNBOOK.md](LIVE_TEST_RUNBOOK.md) completed with real evidence;
   Auth logout limitation fixed or explicitly accepted; only then remove the
   provisional banners and describe the cross-platform contract as final.
+
+## Quick device switch acceptance addendum (desktop UI, live NOT RUN)
+
+The additive desktop UI uses [DeviceSwitchButton.tsx](src/components/DeviceSwitchButton.tsx),
+[DevicePicker.tsx](src/components/DevicePicker.tsx),
+[DeviceRow.tsx](src/components/DeviceRow.tsx) and
+[DeviceTypeIcon.tsx](src/components/DeviceTypeIcon.tsx). Shared selection/filter/
+receipt logic is in [connectDevices.ts](src/services/playbackSync/connectDevices.ts)
+and [useConnectDevices.ts](src/services/playbackSync/useConnectDevices.ts), copied
+into mobile-handoff. It consumes existing PlaybackLocalState and transfer
+receipts; it introduces **no server RPC, database table, SQL migration, Realtime
+event or receipt shape**. `PlaybackSyncService.onReceipt` is a local observer so
+UI can await the existing terminal transfer receipt.
+
+The icon is after queue/Rooms and directly before the existing active-device
+volume control; Rooms people remains unchanged. The button has a tooltip, aria
+label/focus ring, remote-accent state and online-device dot. The anchored picker
+closes on Escape, outside press and close; it lists this installation first,
+filters remote devices by online status and 20-second freshness, and marks active
+only a fresh online device matching authoritative device/instance state. Offline
+owners cannot retain Playing on labels or active highlights. Rows never edit owner.
+The controller waits up to 20 seconds for the matching terminal transfer receipt;
+only applied shows Connected, failures/timeouts remain inline. Timeout does not
+cancel or roll back server transfer; later ownership still follows authoritative
+state. Selection is canceled/cleared when a newer epoch/owner takes over.
+
+At <=1159 CSS pixels the icon changes to an overflow glyph and opens a small
+Player controls sheet containing the Connect entry; <=899 stacks the control
+cluster below the transport, and <=679 uses a third compact row. Browser-tested
+against a local in-memory fixture at 480, 800, 1000, 1160, 1280 and 1440 CSS
+pixels: no layout/control overlap or page horizontal overflow, icon remains left
+of volume, picker stays inside viewport. This is offline layout evidence, not a
+real account device-switch test. See the runbook addendum for live phone/back
+transfer, appearance/disappearance, third-owner takeover and timeout checklist.
+
+Optional active-device volume in the picker was not added. The main player-bar
+slider already routes through the existing remote intent/active device.

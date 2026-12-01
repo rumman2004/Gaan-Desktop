@@ -24,6 +24,7 @@ const clock: PlaybackClock = {
 
 export class PlaybackSyncService {
   private readonly listeners = new Set<(state: PlaybackLocalState) => void>();
+  private readonly receiptListeners = new Set<(receipt: PlaybackCommandReceipt) => void>();
   private eventOff: (() => void) | null = null;
   private generation = 0;
   private applying: Promise<void> = Promise.resolve();
@@ -45,6 +46,15 @@ export class PlaybackSyncService {
   ) {}
 
   getState(): PlaybackLocalState { return this.current; }
+
+  onReceipt(listener: (receipt: PlaybackCommandReceipt) => void): () => void {
+    this.receiptListeners.add(listener);
+    return () => this.receiptListeners.delete(listener);
+  }
+
+  private emitReceipt(receipt: PlaybackCommandReceipt): void {
+    for (const listener of this.receiptListeners) listener(receipt);
+  }
 
   subscribe(listener: (state: PlaybackLocalState) => void): () => void {
     this.listeners.add(listener);
@@ -104,6 +114,7 @@ export class PlaybackSyncService {
     const raw = await this.transport.request(action, payload, globalThis.crypto.randomUUID());
     this.valid(generation);
     const response = assertResponse(raw);
+    for (const receipt of [...response.commands, ...(response.command ? [response.command] : [])]) this.emitReceipt(receipt);
     const receivedAt = this.time.now();
     const roundTrip = receivedAt - sentAt;
     if (roundTrip < this.serverClock.roundTrip) this.serverClock = { serverMs: response.serverMs + roundTrip / 2, receivedAt, roundTrip };
@@ -166,6 +177,7 @@ export class PlaybackSyncService {
 
   private onEvent(event: PlaybackEvent, generation: number): void {
     if (generation !== this.generation) return;
+    if (event.event === "command") this.emitReceipt(event.payload);
     if (event.event === "connection" && event.payload.phase !== "connected") {
       this.silence();
       this.emit({ phase: event.payload.phase, error: event.payload.error });

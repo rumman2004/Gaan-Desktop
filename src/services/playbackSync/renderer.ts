@@ -7,7 +7,7 @@ import { usePlayback } from "../../stores/playback";
 import { useSettings } from "../../stores/settings";
 import { useUI } from "../../stores/ui";
 import { inRoom } from "../../stores/room";
-import type { PlaybackAudioAdapter, PlaybackLocalState, PlaybackState, PlaybackSnapshot } from "./types";
+import type { PlaybackAudioAdapter, PlaybackCommandReceipt, PlaybackLocalState, PlaybackState, PlaybackSnapshot } from "./types";
 import { PlaybackSyncService, playbackError } from "./service";
 import { isPlaybackInternal, routePlaybackIntent, setPlaybackIntentHandler, withPlaybackInternal, type PlaybackIntent } from "./intent";
 
@@ -16,6 +16,12 @@ let startTask: Promise<void> | null = null;
 let generation = 0;
 let routingInstalled = false;
 let publishTimer: ReturnType<typeof setTimeout> | null = null;
+const receiptListeners = new Set<(receipt: PlaybackCommandReceipt) => void>();
+
+export function onPlaybackReceipt(listener: (receipt: PlaybackCommandReceipt) => void): () => void {
+  receiptListeners.add(listener);
+  return () => receiptListeners.delete(listener);
+}
 
 function wireTrack(track: Track): Track {
   const { id, title, artist, duration, album, albumId, artistId, explicit, episode } = track;
@@ -213,6 +219,7 @@ export function startPlaybackSync(): Promise<void> {
   const run = ++generation;
   const bridge = requireBridge();
   const next = new PlaybackSyncService({ request: bridge.playbackRequest, onEvent: bridge.onPlaybackEvent }, adapter());
+  next.onReceipt((receipt) => { for (const listener of receiptListeners) listener(receipt); });
   service?.stop();
   service = next;
   next.subscribe((state: PlaybackLocalState) => { if (service === next) usePlayback.setState(state); });

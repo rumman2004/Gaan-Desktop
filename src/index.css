@@ -2,6 +2,90 @@
 @tailwind components;
 @tailwind utilities;
 
+.player-bar-layout {
+  height: 88px;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 1.4fr) auto;
+  gap: 12px;
+}
+.player-bar-tools { min-width: 0; }
+.device-switch-button, .connect-close {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  position: relative;
+  border-radius: 999px;
+  color: rgb(var(--ink-dim));
+}
+.device-switch-button:hover, .connect-close:hover { color: rgb(var(--ink-hi)); }
+.device-switch-button.is-remote { color: rgb(var(--accent)); }
+.connect-online-dot {
+  position: absolute;
+  bottom: 2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: rgb(var(--accent));
+}
+.connect-overflow-icon { display: none; }
+.connect-device-picker {
+  position: fixed;
+  z-index: 100;
+  width: min(328px, calc(100vw - 16px));
+  max-height: min(560px, calc(100vh - 112px));
+  overflow-y: auto;
+  border: 1px solid rgb(var(--hairline) / var(--hairline-alpha));
+  border-radius: 20px;
+  background: linear-gradient(rgb(var(--ambient-0) / 0.08), transparent 160px), rgb(var(--elevated));
+  color: rgb(var(--ink-hi));
+  box-shadow: 0 16px 48px rgb(0 0 0 / 0.4);
+}
+.connect-device-list { padding: 0 6px; }
+.connect-device-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  color: rgb(var(--ink-hi));
+}
+.connect-device-row:hover:not(:disabled) { background: rgb(var(--ink-hi) / 0.06); }
+.connect-device-row:disabled { cursor: default; }
+.connect-device-row:disabled:not(.is-active):not([aria-busy="true"]) { opacity: 0.5; }
+.connect-device-row.is-active { color: rgb(var(--accent)); background: rgb(var(--accent) / 0.08); }
+.connect-device-help { margin-top: 8px; padding: 12px 16px; border-top: 1px solid rgb(var(--hairline) / var(--hairline-alpha)); }
+.connect-device-help details { margin-bottom: 8px; font-size: 12px; color: rgb(var(--ink-dim)); }
+.connect-device-help summary { cursor: pointer; padding: 4px 0; }
+.connect-device-help p { padding: 4px 0; }
+.connect-retry { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px; background: rgb(var(--ink-hi) / 0.08); }
+.device-switch-button:focus-visible, .connect-device-picker :focus-visible {
+  outline: 2px solid rgb(var(--accent));
+  outline-offset: 2px;
+}
+.connect-equalizer { display: flex; height: 16px; align-items: center; gap: 2px; }
+.connect-equalizer i { width: 3px; height: 12px; background: currentColor; animation: connect-bars 0.8s ease-in-out infinite alternate; }
+.connect-equalizer i:nth-child(2) { animation-delay: -0.4s; }
+.connect-equalizer i:nth-child(3) { animation-delay: -0.2s; }
+@keyframes connect-bars { from { transform: scaleY(0.3); } to { transform: scaleY(1); } }
+@media (prefers-reduced-motion: reduce) { .connect-equalizer i { animation: none; } }
+@media (max-width: 1159px) {
+  .connect-normal-icon { display: none; }
+  .connect-overflow-icon { display: block; }
+  .player-bar-tools .slider-bar { width: 64px; }
+}
+@media (max-width: 899px) {
+  .player-bar-layout { height: 144px; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 64px 56px; gap: 4px; }
+  .player-bar-transport { grid-column: 1 / -1; grid-row: 2; }
+  .player-bar-tools { grid-column: 2; grid-row: 1; }
+}
+@media (max-width: 679px) {
+  .player-bar-layout { height: 184px; grid-template-columns: minmax(0, 1fr); grid-template-rows: 64px 56px 40px; }
+  .player-bar-tools { grid-column: 1; grid-row: 3; justify-content: center; }
+}
+
 /* ============================================================
    GAAN — global styles & design-system utilities
    Apple-Music visual language, desktop-scale.

@@ -119,7 +119,8 @@ Older clients that ignore the coordinator also cannot obey audio exclusivity.
 
 ## Phase 2: portable core, authenticated transport and lifecycle
 
-1. Copy the five core files (types/math/validation/intent/service) into mobile
+1. Copy the five core files (types/math/validation/intent/service) and the portable
+   connectDevices.ts/useConnectDevices.ts controller/hook into mobile
    `src/services/playbackSync`. Merge the Track fields into mobile `src/types.ts`,
    including originDeviceId, without overwriting unrelated mobile types.
    Sanitize wire tracks: no localPath, resolved audio URL, cookies or headers.
@@ -181,6 +182,48 @@ Older clients that ignore the coordinator also cannot obey audio exclusivity.
 8. Preserve Rooms' separate multi-account API/timeline. Hydration cannot generate
    room changes; old-device handover cannot call room_leave for the new player.
    Test regressions, update progress and commit this phase.
+
+## Quick device switch on mobile
+
+Implement the same connect UI on the full-screen player next to volume and on
+the floating mini player in compact form. Use a distinct devices icon, an accent
+state and Playing on <device> label for remote playback, plus the online-device
+badge. Open a gesture-friendly bottom sheet (prefer @gorhom/bottom-sheet with
+the existing Gesture Handler/Reanimated versions), with safe-area/accessible
+focus and pan/backdrop/close dismissal. Use at least 44pt touch targets, labels,
+screen-reader status announcements, reduced-motion behavior and expo-haptics
+selection feedback respecting OS preferences.
+
+List This phone first with its real name/type, then only fresh online devices;
+exclude offline or >=20-second-stale remote owners even while ownership state
+still names them. Keep an offline local row disabled and unhighlighted. Clear
+Playing on <device>, remote accent and active highlight when presence expires.
+Highlight the active device with Playing/equalizer. Include Connecting/Connected/
+inline error, empty/same-account/online help, loading and disconnect/retry states.
+Both players use the same ported useConnectDevices controller logic/types from
+the bundle, supplied by a mobile ConnectDevicesSource adapter. Do not copy the
+desktop-only connectDesktop.ts or put transport calls in UI components.
+
+Selection uses existing transfer and exact PlaybackCommandReceipt acknowledgement,
+not claim or a new backend event. Await matching applied, respect the 20-second
+UI timeout, ignore late attempts, keep server ownership authoritative on failure
+and update live if a third device takes over. A timeout does not undo the server
+request. Going remote stops both native decks cleanly; becoming active obtains
+lease, starts actual phone audio and retains background/lock-screen handling.
+Remote mini/full player controls and volume must target the actual active
+device, never the phone system volume. Appearance/disappearance/offline filtering
+must work live without manual refresh.
+
+Add mobile checklist/tests for ordering, offline/stale-owner label and highlight
+removal, stale filtering, online badge/remote accent, both-direction transfer/
+queue/position, failure/timeout/late ack, third
+takeover, empty/loading/retry, sheet gestures/a11y/haptics, and active-background
+versus remote-mode audio/lock-screen behavior. Preserve all provisional banners
+and leave live scenarios NOT RUN until test credentials and authorization exist.
+
+`onReceipt` on the shared playback service is a local observer newly exposed for
+this UI; it does not change the SQL/RPC/Realtime protocol. The typed-in receipt
+must remain exactly payload-free PlaybackCommandReceipt.
 
 ## Phase 4: verification
 

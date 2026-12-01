@@ -266,6 +266,45 @@ Keep all real-user windows outside this experiment.
    mobile sign-in, backup and Rooms must work against the migrated project.
    Joining/leaving Rooms during handover must not eject the new active device.
 
+## Quick device switch acceptance (live, NOT RUN)
+
+The player bar's dedicated devices icon is directly before volume, after the
+queue/Rooms controls. The Rooms people icon retains its original behavior.
+At narrow widths the device button uses an overflow position; its "Connect to
+a device" entry opens the same picker. Test both wide and minimum-size windows,
+keyboard opening, focus ring, Escape/close/outside dismissal and focus return.
+
+1. Sign in to the same account on desktop and a compatible phone. Open the
+   picker: this installation is first, then active/other online devices. Verify
+   real device names/type icons and active highlight/Playing indicator. The
+   button's dot means another online device; accent means the active player is
+   elsewhere. A local active player keeps the default button color.
+2. While desktop audio plays, choose the phone. The row shows Connecting until
+   the matching transfer receipt is applied (not just pending). Verify the same
+   track/full queue/projected position, old desktop silence and phone audio.
+   Desktop now shows Playing on <phone>. Choose this computer and verify the
+   reverse handover, including background/locked-phone audio and media controls.
+3. Open/close another signed-in compatible app while leaving the picker open.
+   It must appear/disappear through existing state/heartbeat reconciliation.
+   Wait >20 seconds without heartbeats: stale/offline rows cannot be selected.
+   Repeat with the active owner: its remote row, Playing on label, button accent
+   and active highlight must disappear despite a still-cached owner ID. An
+   offline This device row stays visible but disabled and without a highlight.
+   A device dropping between pointer focus and selection must show an explicit
+   error; a failed RPC leaves the authoritative previous state unchanged.
+4. Let a third installation take ownership while the picker is open. Highlight,
+   Playing on label and accent state must follow the authoritative new owner,
+   not a prior successful selection. A pending superseded transfer must not
+   show success. Verify queue and volume controls now target that owner.
+5. Test a target that never acknowledges: after 20 seconds show an inline
+   timeout, preserve server-driven state and allow another attempt. A late
+   receipt must not rewrite that attempt as success. Test TRACK_UNAVAILABLE,
+   disconnect/error/retry and empty-device/help states. Never roll server
+   ownership back optimistically when timeout leaves the actual result unknown.
+
+The optional picker volume slider was not added; the existing main volume
+slider continues through the shared intent router to the active device.
+
 ## Pass/fail record (all live rows currently NOT RUN)
 
 Use PASS, FAIL, BLOCKED or NOT RUN; keep method and observation separate.
@@ -275,6 +314,10 @@ Use PASS, FAIL, BLOCKED or NOT RUN; keep method and observation separate.
 | Cron definitions and recent executions | SQL Editor | NOT RUN | Both active; successful runs |
 | Single active player and simultaneous claims | full script + two live players | NOT RUN | Larger committed seq/epoch wins; audible stop |
 | Transfer same track/queue/position | full script + live players | NOT RUN | Queue exact; interpolated position; no overlap |
+| Picker desktop -> phone -> desktop | desktop/phone + receipt observation | NOT RUN | Connecting then applied; same queue/position; old audio silent |
+| Picker live appearance/disappearance and offline exclusion | live apps + stale heartbeat | NOT RUN | No manual refresh; no stale selectable row |
+| Picker third-device takeover highlight | three live apps | NOT RUN | New authoritative active highlight, label, volume target |
+| Picker keyboard, narrow overflow, error/retry/timeout | desktop + dropped target | NOT RUN | Accessible dismissal; no overlap or fake success |
 | play / pause / resume | desktop + script | NOT RUN | Applied receipt and actual sound state |
 | next / previous / seek | desktop + script | NOT RUN | Correct track/progress, previous threshold |
 | volume / volume_up / volume_down / mute | desktop + script | NOT RUN | Active device audio and UI agree |
