@@ -502,11 +502,14 @@ The portable service is not the whole platform service:
   UUID substitutes. Inject its PlaybackClock for native lifecycle testing.
 - Heartbeat, socket reconnect and Auth refresh belong to the transport/lifecycle
   adapter; the portable service alone doesn't schedule network presence.
-- `silence()` is synchronous in the copied adapter interface; current mobile
-  native Promise wrappers are not a completed native-stop barrier. Implement an
-  atomic synchronous native fence/silence gate, or deliberately adapt the port
-  to await a native stop barrier **before stop_ack**. An async function assigned
-  to a void method and ignored by the caller is unsafe.
+- `silence()` returns `Promise<void>` and is a hard stop barrier: synchronously
+  fence new/retried playback, then resolve only when native audio has actually
+  paused and is muted/released. The service coalesces overlapping calls and
+  awaits this promise before `stop_ack`; unconfirmed stop fails closed with
+  `PLAYBACK_AUDIO_TIMEOUT` after 1,500 ms (bounded to the lease safety margin).
+  Never ignore the native Promise or acknowledge a stop on dispatch alone.
+  Timeout/failure keeps the device unleased and reports a failed receipt when it
+  is the receipt target; the server's existing blocker/deadline remains intact.
 - Native load/play operations currently return before some iOS main-queue work
   finishes. Completion-aware applied acknowledgements need native events or
   correct Promise resolution, not dispatch-as-success.

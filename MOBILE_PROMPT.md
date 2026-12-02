@@ -154,11 +154,14 @@ Older clients that ignore the coordinator also cannot obey audio exclusivity.
    execution. Gate both decks and every load/play/retry/repeat/fade/OS resume.
    Current native module has no ownership gate; current Android notification
    service does not by itself own a complete independent player/coordinator.
-2. Solve the copied adapter's synchronous silence boundary correctly: provide
-   an atomic native silence gate or adapt the port to await an actual native
-   stop barrier before stop_ack. Do not assign an ignored Promise to silence().
-   iOS main-queue dispatch is not actual audio completion. Resolve native results
-   accurately so applied/failed acknowledgements reflect real execution.
+2. Implement the copied `silence(): Promise<void>` as a real native stop barrier:
+   atomically fence starts/retries, then resolve only after every native output
+   has paused and is muted/released. The service coalesces overlapping stops,
+   awaits completion before stop_ack and fails closed with
+   PLAYBACK_AUDIO_TIMEOUT after 1,500 ms. iOS main-queue dispatch is not audio
+   completion. Never ignore the Promise; report actual stop failures and keep
+   the device unleased. Resolve native results accurately so applied/failed
+   acknowledgements reflect real execution.
 3. Implement remote metadata-only hydration and explicit phone-as-player claim/
    transfer. Never resolve/play native audio or count listening telemetry on a
    remote. Restart with stored Auth/session/queue must stay silent until explicit

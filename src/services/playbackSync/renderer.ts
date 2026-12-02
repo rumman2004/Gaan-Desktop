@@ -66,7 +66,7 @@ function waitForAudio(): Promise<void> {
 async function applyState(_state: PlaybackState, audible: boolean, desired: PlaybackSnapshot): Promise<void | false> {
   if (inRoom()) {
     setPlaybackAudioAllowed(audible);
-    if (!audible) silenceAudio();
+    if (!audible) await silenceAudio();
     return false;
   }
   const wasAudible = playbackAudioAllowed();
@@ -91,7 +91,11 @@ async function applyState(_state: PlaybackState, audible: boolean, desired: Play
 }
 
 function adapter(): PlaybackAudioAdapter {
-  return { snapshot, applyState, silence: () => { setPlaybackAudioAllowed(false); silenceAudio(); }, publishSnapshot: snapshot };
+  return {
+    snapshot, applyState,
+    silence: async () => { setPlaybackAudioAllowed(false); await silenceAudio(); },
+    publishSnapshot: snapshot,
+  };
 }
 
 function showError(error: unknown): void {
@@ -220,11 +224,11 @@ export function startPlaybackSync(): Promise<void> {
   const bridge = requireBridge();
   const next = new PlaybackSyncService({ request: bridge.playbackRequest, onEvent: bridge.onPlaybackEvent }, adapter());
   next.onReceipt((receipt) => { for (const listener of receiptListeners) listener(receipt); });
-  service?.stop();
+  const previous = service;
   service = next;
   next.subscribe((state: PlaybackLocalState) => { if (service === next) usePlayback.setState(state); });
   setPlaybackIntentHandler((intent) => { void send(intent).catch(showError); });
-  startTask = bridge.playbackIdentity().then((identity) => {
+  startTask = (previous ? previous.stop() : Promise.resolve()).then(() => bridge.playbackIdentity()).then((identity) => {
     if (run !== generation) return;
     return next.start(identity.deviceId, identity.instanceId, "Windows PC", bridge.platform, bridge.versions.app);
   }).catch((error) => {
@@ -244,7 +248,13 @@ export async function stopPlaybackSync(allowGuest = false): Promise<void> {
   if (publishTimer) clearTimeout(publishTimer);
   const previous = service;
   service = null;
-  previous?.stop();
-  setPlaybackAudioAllowed(allowGuest);
-  usePlayback.setState({ phase: "signed-out", deviceId: null, instanceId: null, devices: [], state: null, hasLease: false, error: null });
+  setPlaybackAudioAllowed(false);
+  let stopError: unknown;
+  try { await previous?.stop(); } catch (error) { stopError = error; }
+  setPlaybackAudioAllowed(stopError ? false : allowGuest);
+  usePlayback.setState({
+    phase: stopError ? "error" : "signed-out", deviceId: null, instanceId: null, devices: [], state: null,
+    hasLease: false, error: stopError ? playbackError(stopError) : null,
+  });
+  if (stopError) showError(stopError);
 }

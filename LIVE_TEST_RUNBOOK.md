@@ -219,14 +219,24 @@ Keep all real-user windows outside this experiment.
    Repeat near-simultaneous play; correlate both seq/ownerEpoch values with the
    server winner. Repeat with minimize/tray and sleep/wake. Do not infer silence
    from `playing=false` alone.
-2. **Every remote control:** use `--desktop` and record audio plus UI for play,
+2. **Slow audio stop during takeover:** instrument or use a test adapter that
+   delays the old owner's confirmed pause/mute for longer than one event-loop
+   turn but less than 1,500 ms. Start transfer while it is audible; verify the
+   new owner remains blocked and silent, and that no `stop_ack` is sent until
+   both old decks confirm paused/muted. Once confirmed, exactly one owner may
+   obtain a lease and play. Repeat with a stop that never confirms: after 1,500
+   ms the old side must report `PLAYBACK_AUDIO_TIMEOUT`, send no `stop_ack`,
+   stay unleased/fenced, and the new side must remain blocked until the server's
+   existing old-lease deadline. Record both actual audio outputs, not just UI
+   playing state.
+3. **Every remote control:** use `--desktop` and record audio plus UI for play,
    pause, resume, next, previous (over/under three seconds), seek, volume
    set/up/down, mute, shuffle, repeat (all/one/off), play_track, play_queue,
    queue_add/move/remove/clear. Verify volume targets the active player, not the
    remote computer's system volume; verify upcoming queue indexes and repeat
    behavior at end of track. Try a local-only track and expect TRACK_UNAVAILABLE
    on another installation, with no path leaked.
-3. **Heartbeat expiry and hard drop:** while A1 plays, terminate only that QA
+4. **Heartbeat expiry and hard drop:** while A1 plays, terminate only that QA
    process or disconnect its network. Keep A2 online. Do not send a clean
    disconnect. Wait >20 seconds (allow a five-second sweep plus network latency).
    A1 becomes offline; ownership becomes null and session paused. Audio must
@@ -234,19 +244,19 @@ Keep all real-user windows outside this experiment.
    alive but disconnected. A2 may explicitly take over; there must be no overlap.
    Test RPC/Realtime loss separately, then both; use app-scoped controls where
    possible rather than changing a shared machine's network.
-4. **Reconnect/backoff/resync:** observe Electron retry/status at approximately
+5. **Reconnect/backoff/resync:** observe Electron retry/status at approximately
    1, 2, 4, 8, 16, 30 seconds plus up to 20% jitter; periodic five-second
    heartbeats can interleave, so record actual timing rather than assuming
    timers are serialized. Change state on A2 during A1's outage. Restore A1;
    verify fresh state/queue/topic, no duplicate commands or automatic ownership
    steal, correct progress, and explicit user action before any new audio claim.
-5. **JWT expiry/refresh mid-session:** keep the real app playing beyond the
+6. **JWT expiry/refresh mid-session:** keep the real app playing beyond the
    existing JWT's lifetime without changing shared Auth settings. Observe token
    refresh by event/time only, never by logging tokens; Realtime and subsequent
    commands must work with the same session_id. With a deliberately invalid
    refresh token in a disposable QA session, verify safe silence and an explicit
    reauthentication error. Sign in again and resync; never replay a stale claim.
-6. **Remove/remove_others:** use separate Auth sessions on A1/A2. Remove A2, then
+7. **Remove/remove_others:** use separate Auth sessions on A1/A2. Remove A2, then
    test remove_others. Its playback RPCs and re-registration must fail, the
    surviving client discovers the rotated topic, and B remains unaffected.
    **Known limitation:** these RPCs revoke playback registrations/tombstones,
@@ -254,7 +264,7 @@ Keep all real-user windows outside this experiment.
    mobile build or other Auth-backed features are not remotely logged out.
    Do not label this as global Auth logout. Fix/approve this limitation before
    accepting a product requirement to log out all other devices.
-7. **Restart with existing session, no unexpected audio:** explicitly play on
+8. **Restart with existing session, no unexpected audio:** explicitly play on
    A1, close/terminate just A1, then relaunch the same QA profile without signing
    out or clearing data. Also test restarting a remote A2 while A1 stays active.
    Stored authentication and installation UUID survive; instance UUID changes.
@@ -337,9 +347,12 @@ Use PASS, FAIL, BLOCKED or NOT RUN; keep method and observation separate.
 
 ## Offline evidence and exact baseline comparison
 
-2026-12-01: typecheck PASS; build PASS using an unroutable test project;
+2026-12-01 baseline: typecheck PASS; build PASS using an unroutable test project;
 focused playback/Rooms/advisor/simulator run 77/77 PASS; full `npm test`
-838 tests, 830 PASS, eight FAIL. No lint script/config exists. Build emits
+838 tests, 830 PASS, eight FAIL. On 2026-12-02 after the stop-barrier change:
+typecheck PASS; build PASS; focused playback/Rooms run 74/74 PASS; full `npm test`
+852 tests, 844 PASS, eight FAIL with the same failure-name set below. No lint
+script/config exists. Build emits
 existing Vite/module/chunk/intro-resource warnings; they are not reported as a
 clean warning-free build. No live command above was run.
 

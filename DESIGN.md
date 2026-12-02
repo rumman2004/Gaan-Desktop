@@ -202,6 +202,16 @@ mutes a renderer that fails its owner watchdog. JS heartbeat alone cannot make a
 stalled Audio element safe. The guarantee covers protocol-compliant applications,
 not a modified client playing an unrelated public media URL.
 
+`PlaybackAudioAdapter.silence()` is an asynchronous stop barrier. It resolves
+only after every output is paused and muted/released, and playback continuations
+are fenced. The service serializes overlapping stops and waits for this barrier
+before `stop_ack`. A stop that is not confirmed within 1,500 ms fails with
+`PLAYBACK_AUDIO_TIMEOUT`; this is bounded to the lease safety margin and allows
+native stop completion without letting handover wait indefinitely. A failed
+stop never sends `stop_ack`, never grants/retains a local lease, and reports a
+failed receipt where the device is the receipt target. The server's existing
+old-owner blocker/deadline remains authoritative; no RPC or receipt shape changes.
+
 Progress is positionMs at server anchorMs, advanced by playing elapsed time times
 playbackRate. Use the quickest clock sample, clamp to known duration, interpolate
 remotes locally, and correct material drift (1,200 ms). Reset timing after sleep.

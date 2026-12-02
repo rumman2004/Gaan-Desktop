@@ -39,6 +39,20 @@ function fake() {
   let sequence = 0;
   let receipts = [];
   let staleNext = false;
+  let blocked = false;
+  const audio = {
+    applied: [], silenceCount: 0, currentlyAudible: false, stop: null,
+    snapshot: () => ({ queue: pages[0], index: 0, positionMs: 0, playing: false, volume: 0.8, muted: false, shuffle: false, repeat: "off", playbackRate: 1 }),
+    applyState: async (next, audible, snapshot) => {
+      audio.applied.push({ next, audible, snapshot });
+      audio.currentlyAudible = audible && next.playing;
+    },
+    silence: async () => {
+      audio.silenceCount += 1;
+      if (audio.stop) await audio.stop();
+      audio.currentlyAudible = false;
+    }, publishSnapshot: () => audio.snapshot(),
+  };
   const transport = {
     onEvent(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     async request(action, payload) {
@@ -47,7 +61,11 @@ function fake() {
         queueRevision: state.queueRevision, offset: payload.offset, items: pages[0].slice(payload.offset, payload.offset + 200),
         unshuffled: null, unshuffledLength: 0, serverMs: now,
       };
-      if (action === "lease") state = { ...state, leaseUntilMs: now + 12000 };
+      if (action === "lease") {
+        if (blocked) throw new Error("PLAYBACK_LEASE_BLOCKED");
+        state = { ...state, leaseUntilMs: now + 12000 };
+      }
+      if (action === "stop_ack") blocked = false;
       if (action === "ack") { acknowledgments.push(payload); receipts = []; }
       const responseState = staleNext && action === "get" ? { ...state, seq: state.seq - 1 } : state;
       staleNext = false;
@@ -56,12 +74,6 @@ function fake() {
         commands: receipts, ...(receipts[0] ? { command: receipts[0] } : {}), serverMs: now,
       };
     },
-  };
-  const audio = {
-    applied: [], silenceCount: 0,
-    snapshot: () => ({ queue: pages[0], index: 0, positionMs: 0, playing: false, volume: 0.8, muted: false, shuffle: false, repeat: "off", playbackRate: 1 }),
-    applyState: async (next, audible, snapshot) => audio.applied.push({ next, audible, snapshot }),
-    silence: () => { audio.silenceCount += 1; }, publishSnapshot: () => audio.snapshot(),
   };
   const clock = {
     now: () => now - 1_800_000_000_000,
@@ -72,6 +84,8 @@ function fake() {
     transport, audio, clock, calls, acknowledgments, scheduled, listeners,
     setReceipts(value) { receipts = value; },
     setStale() { staleNext = true; },
+    setState(value) { state = value; },
+    setBlocked(value) { blocked = value; },
     tick(milliseconds) {
       now += milliseconds;
       for (const [id, timer] of [...scheduled]) if (timer.delay <= milliseconds) { scheduled.delete(id); timer.callback(); }
@@ -109,7 +123,7 @@ test("command events reconcile the authoritative queue once and acknowledge the 
   });
   assert.ok(observedReceipts.some((receipt) => receipt.commandId === command.commandId), "selection observers receive validated core receipts");
   offReceipt();
-  service.stop();
+  await service.stop();
 });
 
 test("stale responses are ignored and a stalled lease fails closed", async () => {
@@ -125,5 +139,113 @@ test("stale responses are ignored and a stalled lease fails closed", async () =>
   h.tick(11000);
   assert.equal(service.getState().hasLease, false);
   assert.ok(h.audio.silenceCount > 0);
-  service.stop();
+  await service.stop();
+});
+
+function deferred() {
+  let resolve;
+  const promise = new Promise((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
+test("stop_ack waits until the audio adapter confirms silence", async () => {
+  const { PlaybackSyncService } = await bundled;
+  const h = fake();
+  const service = new PlaybackSyncService(h.transport, h.audio, h.clock);
+  await service.start(deviceId, instanceId, "PC", "win32", "1.1.2");
+  const stop = deferred();
+  h.audio.stop = () => stop.promise;
+  h.setState({ ...service.getState().state, activeDeviceId: "20000000-0000-4000-8000-00000000000b", activeInstanceId: "30000000-0000-4000-8000-00000000000b", ownerEpoch: 2, leaseUntilMs: null });
+  const transfer = { ...command, action: "transfer", type: "transfer", targetDeviceId: "20000000-0000-4000-8000-00000000000b", targetInstanceId: "30000000-0000-4000-8000-00000000000b", ownerEpoch: 2, status: "applied" };
+  h.setReceipts([transfer]);
+  const reported = [];
+  service.onReceipt((receipt) => reported.push(receipt));
+
+  const update = service.request("get");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(h.calls.some((call) => call.action === "stop_ack"), false);
+  assert.equal(h.calls.some((call) => call.action === "ack"), false);
+  assert.equal(reported.some((receipt) => receipt.action === "transfer"), false);
+  stop.resolve();
+  await update;
+  assert.equal(h.calls.filter((call) => call.action === "stop_ack").length, 1);
+  assert.ok(reported.some((receipt) => receipt.action === "transfer"));
+  await service.stop();
+});
+
+test("stop timeout reports a failed receipt and never sends stop_ack", async () => {
+  const { PlaybackSyncService } = await bundled;
+  const h = fake();
+  const service = new PlaybackSyncService(h.transport, h.audio, h.clock);
+  await service.start(deviceId, instanceId, "PC", "win32", "1.1.2");
+  h.audio.stop = () => new Promise(() => {});
+  h.setState({ ...service.getState().state, activeDeviceId: "20000000-0000-4000-8000-00000000000b", activeInstanceId: "30000000-0000-4000-8000-00000000000b", ownerEpoch: 2, leaseUntilMs: null });
+  h.setReceipts([command]);
+  const received = [];
+  service.onReceipt((receipt) => received.push(receipt));
+
+  const update = service.request("get");
+  await new Promise((resolve) => setImmediate(resolve));
+  h.tick(1500);
+  await assert.rejects(update, /PLAYBACK_AUDIO_TIMEOUT/);
+  assert.equal(h.calls.some((call) => call.action === "stop_ack"), false);
+  assert.equal(service.getState().hasLease, false);
+  assert.ok(received.some((receipt) => receipt.status === "failed" && receipt.errorCode === "PLAYBACK_AUDIO_TIMEOUT"));
+  await assert.rejects(service.stop(), /PLAYBACK_AUDIO_TIMEOUT/);
+});
+
+test("overlapping silence calls share one stop operation", async () => {
+  const { PlaybackSyncService } = await bundled;
+  const h = fake();
+  const service = new PlaybackSyncService(h.transport, h.audio, h.clock);
+  const stop = deferred();
+  h.audio.stop = () => stop.promise;
+  const first = service.silence();
+  const second = service.silence();
+  assert.strictEqual(first, second);
+  assert.equal(h.audio.silenceCount, 1);
+  stop.resolve();
+  await Promise.all([first, second]);
+  await service.stop();
+});
+
+test("a slow old-owner stop blocks the new lease until the old audio is silent", async () => {
+  const { PlaybackSyncService } = await bundled;
+  const h = fake();
+  const targetDevice = "20000000-0000-4000-8000-00000000000b";
+  const targetInstance = "30000000-0000-4000-8000-00000000000b";
+  const oldOwner = new PlaybackSyncService(h.transport, h.audio, h.clock);
+  const newAudio = { ...h.audio, applied: [], silenceCount: 0, currentlyAudible: false };
+  newAudio.snapshot = () => h.audio.snapshot();
+  newAudio.silence = async () => { newAudio.silenceCount += 1; newAudio.currentlyAudible = false; };
+  newAudio.applyState = async (next, audible, snapshot) => {
+    newAudio.applied.push({ next, audible, snapshot });
+    newAudio.currentlyAudible = audible && next.playing;
+  };
+  newAudio.publishSnapshot = () => newAudio.snapshot();
+  const newOwner = new PlaybackSyncService(h.transport, newAudio, h.clock);
+  await oldOwner.start(deviceId, instanceId, "old", "win32", "1.1.2");
+  await newOwner.start(targetDevice, targetInstance, "new", "win32", "1.1.2");
+
+  const stop = deferred();
+  h.audio.stop = () => stop.promise;
+  h.setBlocked(true);
+  h.setState({ ...oldOwner.getState().state, activeDeviceId: targetDevice, activeInstanceId: targetInstance, ownerEpoch: 2, leaseUntilMs: null });
+  await newOwner.request("get");
+  const oldUpdate = oldOwner.request("get");
+  await new Promise((resolve) => setImmediate(resolve));
+  await assert.rejects(newOwner.request("lease", { epoch: 2 }), /PLAYBACK_LEASE_BLOCKED/);
+  assert.equal(oldOwner.getState().hasLease, false);
+  assert.equal(h.audio.currentlyAudible, true, "the delayed engine stop has not completed yet");
+  assert.equal(newAudio.currentlyAudible, false, "the server blocker prevents the target from playing");
+  assert.ok([h.audio.currentlyAudible, newAudio.currentlyAudible].filter(Boolean).length <= 1);
+
+  stop.resolve();
+  await oldUpdate;
+  await newOwner.request("lease", { epoch: 2 });
+  assert.equal(h.audio.currentlyAudible, false);
+  assert.equal(newAudio.currentlyAudible, true);
+  assert.ok([h.audio.currentlyAudible, newAudio.currentlyAudible].filter(Boolean).length <= 1);
+  await oldOwner.stop();
+  await newOwner.stop();
 });

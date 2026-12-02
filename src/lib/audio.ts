@@ -146,7 +146,7 @@ export function getPlaybackPosition(): number {
 
 /** Hard fence for account handover. This is stronger than a store pause: a
  * delayed resolver or a standby deck must not regain an audible output. */
-export function silenceAudio(): void {
+export async function silenceAudio(): Promise<void> {
   flushAccum("stop");
   transitionToken += 1;
   loadSeq += 1;
@@ -156,6 +156,9 @@ export function silenceAudio(): void {
   for (const audio of elements) {
     audio.pause();
     audio.volume = 0;
+  }
+  if (elements.some((audio) => !audio.paused || audio.volume !== 0)) {
+    throw Object.assign(new Error("PLAYBACK_AUDIO_FAILED"), { code: "PLAYBACK_AUDIO_FAILED" });
   }
 }
 function standbyEl(): HTMLAudioElement {
