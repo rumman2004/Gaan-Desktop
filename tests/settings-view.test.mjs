@@ -139,7 +139,7 @@ test("Settings opens on Account, with every category in the rail and you at the 
   try {
     assert.deepEqual(
       h.$$(".st-nav-item").map((b) => b.textContent),
-      ["Account", "Playback", "Sound", "Lyrics", "Display", "Library", "Your data", "About"]
+      ["Account", "Playback", "AI & Suggestions", "Sound", "Lyrics", "Appearance", "Library", "Your data", "About"]
     );
     assert.equal(h.$(".st-nav-item[aria-current='page']")?.textContent, "Account");
     assert.equal(h.title(), "Account");
@@ -149,6 +149,28 @@ test("Settings opens on Account, with every category in the rail and you at the 
     assert.match(card.textContent, /Synced/);
     assert.ok(h.$$(".st-btn").some((b) => b.textContent === "Back up now"));
   } finally {
+    await h.close();
+  }
+});
+
+test("AI settings expose curated Home, NVIDIA and OpenRouter provider options", async () => {
+  const original = useSettings.getState();
+  const h = await mount(ACCOUNT, { name: "settings", param: "ai" });
+  try {
+    const homeToggle = h.row("AI Home recommendations")?.querySelector("[role='switch']");
+    assert.ok(homeToggle, "AI Home has a persisted setting row");
+    await h.press(homeToggle);
+    assert.equal(useSettings.getState().aiHomeRecs, !original.aiHomeRecs);
+
+    await h.press(h.row("Active AI Provider"));
+    const providerLabels = useUI.getState().contextMenu.items.map((item) => item.label);
+    assert.ok(providerLabels.includes("NVIDIA NIM"));
+    assert.ok(providerLabels.includes("OpenRouter Free"));
+    assert.equal(h.$$('select').some((select) => [...select.options].some((option) => option.value === "meta/llama-3.3-70b-instruct")), true);
+    assert.equal(h.$$('select').some((select) => [...select.options].some((option) => option.value === "openrouter/free")), true);
+  } finally {
+    useSettings.setState({ aiHomeRecs: original.aiHomeRecs, aiProvider: original.aiProvider });
+    useUI.setState({ contextMenu: null });
     await h.close();
   }
 });
@@ -192,7 +214,7 @@ test("a choice, a switch row and a picker each change their setting", async () =
     await h.press(h.row("Output device"));
     assert.equal(useUI.getState().contextMenu, null, "and the same row closes it");
 
-    await h.press(h.nav("Display"));
+    await h.press(h.nav("Appearance"));
     await h.press(h.row("Reduce animation"));
     assert.equal(useSettings.getState().reduceAnimation, true, "the whole row flips its switch");
     await h.press(h.row("Reduce animation").querySelector("[role='switch']"));

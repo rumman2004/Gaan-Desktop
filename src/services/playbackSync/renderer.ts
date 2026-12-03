@@ -230,7 +230,9 @@ export function startPlaybackSync(): Promise<void> {
   setPlaybackIntentHandler((intent) => { void send(intent).catch(showError); });
   startTask = (previous ? previous.stop() : Promise.resolve()).then(() => bridge.playbackIdentity()).then((identity) => {
     if (run !== generation) return;
-    return next.start(identity.deviceId, identity.instanceId, "Windows PC", bridge.platform, bridge.versions.app);
+    const deviceName = bridge.platform === "win32" ? "Windows PC" : bridge.platform === "darwin" ? "Mac" :
+      bridge.platform === "linux" ? "Linux PC" : "Desktop";
+    return next.start(identity.deviceId, identity.instanceId, deviceName, bridge.platform, bridge.versions.app);
   }).catch((error) => {
     if (run === generation) {
       setPlaybackAudioAllowed(false);

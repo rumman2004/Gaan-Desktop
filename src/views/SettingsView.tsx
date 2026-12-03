@@ -97,7 +97,7 @@ import { upgradeArtwork } from "../lib/artwork";
 import { EQ_RANGE, eqY } from "../lib/eqScale";
 import brandLogo from "../assets/brand/GAAN-logo.svg";
 import brandText from "../assets/brand/GAAN-Text.svg";
-import { testAiKey } from "../lib/aiRecs";
+import { NVIDIA_FREE_MODELS, OPENROUTER_FREE_MODELS, testAiKey } from "../lib/aiRecs";
 
 type Glyph = React.ComponentType<{ className?: string }>;
 
@@ -106,7 +106,7 @@ type Glyph = React.ComponentType<{ className?: string }>;
 const CATEGORIES = [
   { id: "account", label: "Account", icon: UserRound, lede: "Your name, your backup and the services you've connected" },
   { id: "playback", label: "Playback", icon: CirclePlay, lede: "How songs start, end and follow each other" },
-  { id: "ai", label: "AI & Suggestions", icon: Sparkles, lede: "Configure your API keys for AI Smart Shuffle and music recommendations" },
+  { id: "ai", label: "AI & Suggestions", icon: Sparkles, lede: "Configure providers for Home curation and Smart Shuffle" },
   { id: "sound", label: "Sound", icon: AudioLines, lede: "Quality, loudness, where it plays and how it's shaped" },
   { id: "lyrics", label: "Lyrics", icon: MicVocal, lede: "How lyrics follow the song" },
   { id: "display", label: "Appearance", icon: Palette, lede: "Theme, motion, glass and how covers show" },
@@ -888,14 +888,16 @@ function PlaybackPane() {
 /* ============================================================ ai */
 
 const AI_PROVIDER_OPTIONS: {
-  id: "auto" | "groq" | "gemini" | "cohere" | "openai";
+  id: "auto" | "groq" | "gemini" | "nvidia" | "openrouter" | "cohere" | "openai";
   label: string;
   note: string;
   icon: LucideIcon;
 }[] = [
-  { id: "auto", label: "Auto Cascade", note: "Automatically picks fastest available provider", icon: Cpu },
+  { id: "auto", label: "Auto Cascade", note: "Tries configured providers and free models in sequence", icon: Cpu },
   { id: "groq", label: "Groq (LPU)", note: "Ultra-fast sub-second inference", icon: Zap },
   { id: "gemini", label: "Google Gemini", note: "Gemini 2.5 Flash music analysis", icon: Sparkles },
+  { id: "nvidia", label: "NVIDIA NIM", note: "NVIDIA-hosted open models with fallback", icon: Cpu },
+  { id: "openrouter", label: "OpenRouter Free", note: "Free hosted models with fallback", icon: Globe },
   { id: "cohere", label: "Cohere", note: "Command-R natural language understanding", icon: AudioLines },
   { id: "openai", label: "Custom OpenAI", note: "xingchiapi / OpenAI gateway", icon: Bot },
 ];
@@ -903,25 +905,37 @@ const AI_PROVIDER_OPTIONS: {
 function AIPane() {
   const aiProvider = useSettings((s) => s.aiProvider);
   const geminiApiKey = useSettings((s) => s.geminiApiKey);
+  const nvidiaApiKey = useSettings((s) => s.nvidiaApiKey);
+  const nvidiaModel = useSettings((s) => s.nvidiaModel);
+  const openrouterApiKey = useSettings((s) => s.openrouterApiKey);
+  const openrouterModel = useSettings((s) => s.openrouterModel);
   const groqApiKey = useSettings((s) => s.groqApiKey);
   const cohereApiKey = useSettings((s) => s.cohereApiKey);
   const openaiApiKey = useSettings((s) => s.openaiApiKey);
   const openaiBaseUrl = useSettings((s) => s.openaiBaseUrl);
   const openaiModel = useSettings((s) => s.openaiModel);
   const aiSmartShuffle = useSettings((s) => s.aiSmartShuffle);
+  const aiHomeRecs = useSettings((s) => s.aiHomeRecs);
 
   const setAiProvider = useSettings((s) => s.setAiProvider);
   const setGeminiApiKey = useSettings((s) => s.setGeminiApiKey);
+  const setNvidiaApiKey = useSettings((s) => s.setNvidiaApiKey);
+  const setNvidiaModel = useSettings((s) => s.setNvidiaModel);
+  const setOpenrouterApiKey = useSettings((s) => s.setOpenrouterApiKey);
+  const setOpenrouterModel = useSettings((s) => s.setOpenrouterModel);
   const setGroqApiKey = useSettings((s) => s.setGroqApiKey);
   const setCohereApiKey = useSettings((s) => s.setCohereApiKey);
   const setOpenaiApiKey = useSettings((s) => s.setOpenaiApiKey);
   const setOpenaiBaseUrl = useSettings((s) => s.setOpenaiBaseUrl);
   const setOpenaiModel = useSettings((s) => s.setOpenaiModel);
   const setAiSmartShuffle = useSettings((s) => s.setAiSmartShuffle);
+  const setAiHomeRecs = useSettings((s) => s.setAiHomeRecs);
   const toast = useUI((s) => s.toast);
 
   const [testingGroq, setTestingGroq] = useState(false);
   const [testingGemini, setTestingGemini] = useState(false);
+  const [testingNvidia, setTestingNvidia] = useState(false);
+  const [testingOpenrouter, setTestingOpenrouter] = useState(false);
   const [testingCohere, setTestingCohere] = useState(false);
   const [testingOpenAI, setTestingOpenAI] = useState(false);
 
@@ -945,6 +959,22 @@ function AIPane() {
     const res = await testAiKey("gemini", geminiApiKey);
     setTestingGemini(false);
     toast(res.message, res.ok ? "success" : "error");
+  };
+
+  const testNvidia = async () => {
+    setTestingNvidia(true);
+    try {
+      const res = await testAiKey("nvidia", nvidiaApiKey, { model: nvidiaModel });
+      toast(res.message, res.ok ? "success" : "error");
+    } finally { setTestingNvidia(false); }
+  };
+
+  const testOpenrouter = async () => {
+    setTestingOpenrouter(true);
+    try {
+      const res = await testAiKey("openrouter", openrouterApiKey, { model: openrouterModel });
+      toast(res.message, res.ok ? "success" : "error");
+    } finally { setTestingOpenrouter(false); }
   };
 
   const testCohere = async () => {
@@ -985,6 +1015,12 @@ function AIPane() {
       <Group title="Smart Recommendations & Shuffle">
         <Row
           icon={Sparkles}
+          title="AI Home recommendations"
+          note="Curate a personalized Home shelf using your listening signals and configured AI provider"
+          toggle={{ checked: aiHomeRecs, onChange: setAiHomeRecs }}
+        />
+        <Row
+          icon={Sparkles}
           title="AI Enhanced Queue & Shuffle"
           note="Uses your configured AI providers to arrange upcoming songs into harmonic vibe flow and suggest fresh discoveries"
           toggle={{ checked: aiSmartShuffle, onChange: setAiSmartShuffle }}
@@ -992,7 +1028,7 @@ function AIPane() {
         <Row
           icon={SlidersHorizontal}
           title="Active AI Provider"
-          note="Choose which AI model to prioritize, or let Auto Cascade select the fastest available provider"
+          note="Choose which AI provider to prioritize, or let Auto Cascade try configured providers and free models"
           control={
             <Pick>
               <span className="flex items-center gap-2">
@@ -1004,6 +1040,42 @@ function AIPane() {
           onPointerDown={keepMenu}
           onClick={(row) => toggleMenuAt(row, aiProviderMenuItems)}
         />
+      </Group>
+
+      <Group title="NVIDIA NIM" note="NVIDIA-hosted open models with automatic free-model fallback.">
+        <Row icon={Cpu} title="Model" note="Selected model is tried first; the other free models follow on errors or rate limits">
+          <select value={nvidiaModel} onChange={(e) => setNvidiaModel(e.target.value)}
+            className="h-8 px-3 rounded-lg bg-ink-hi/[0.06] border border-ink-hi/10 text-[13px] text-ink-hi">
+            {[...new Set([nvidiaModel, ...NVIDIA_FREE_MODELS])].map((model) => <option key={model} value={model}>{model}</option>)}
+          </select>
+        </Row>
+        <Row icon={Cpu} title="NVIDIA API Key" note="Get a key from NVIDIA NIM">
+          <div className="flex items-center gap-2">
+            <input type="password" value={nvidiaApiKey} onChange={(e) => setNvidiaApiKey(e.target.value)}
+              placeholder="nvapi-…" className="h-8 px-3 rounded-lg bg-ink-hi/[0.06] border border-ink-hi/10 text-[13px] text-ink-hi w-44 sm:w-56" />
+            <Button disabled={testingNvidia || !nvidiaApiKey} onClick={() => void testNvidia()}>
+              {testingNvidia ? "Testing…" : "Test Key"}
+            </Button>
+          </div>
+        </Row>
+      </Group>
+
+      <Group title="OpenRouter Free Models" note="OpenRouter's free model pool with per-model fallback.">
+        <Row icon={Globe} title="Model" note="Selected free model is tried first">
+          <select value={openrouterModel} onChange={(e) => setOpenrouterModel(e.target.value)}
+            className="h-8 px-3 rounded-lg bg-ink-hi/[0.06] border border-ink-hi/10 text-[13px] text-ink-hi">
+            {[...new Set([openrouterModel, ...OPENROUTER_FREE_MODELS])].map((model) => <option key={model} value={model}>{model}</option>)}
+          </select>
+        </Row>
+        <Row icon={Globe} title="OpenRouter API Key" note="Get a key from OpenRouter">
+          <div className="flex items-center gap-2">
+            <input type="password" value={openrouterApiKey} onChange={(e) => setOpenrouterApiKey(e.target.value)}
+              placeholder="sk-or-…" className="h-8 px-3 rounded-lg bg-ink-hi/[0.06] border border-ink-hi/10 text-[13px] text-ink-hi w-44 sm:w-56" />
+            <Button disabled={testingOpenrouter || !openrouterApiKey} onClick={() => void testOpenrouter()}>
+              {testingOpenrouter ? "Testing…" : "Test Key"}
+            </Button>
+          </div>
+        </Row>
       </Group>
 
       <Group title="Groq (Ultra-Fast LPU)" note="Groq provides sub-second inference using LPU accelerators for instant queue shuffles.">
@@ -1128,7 +1200,7 @@ function AIPane() {
           <div className="space-y-1.5 text-[12.5px]">
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
-              <span><strong>Tier 1 (AI Engines):</strong> Groq, Gemini 2.5 Flash, Cohere & Custom OpenAI endpoints.</span>
+              <span><strong>Tier 1 (AI Engines):</strong> Gemini, NVIDIA NIM, OpenRouter Free, Groq, Cohere & Custom OpenAI.</span>
             </div>
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-cyan-400 shrink-0" />

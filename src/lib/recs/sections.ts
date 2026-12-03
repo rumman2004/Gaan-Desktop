@@ -29,6 +29,7 @@ import type { PlaySource } from "./playback";
 import { hash32, seededShuffle } from "./seeded";
 import { findSides } from "./sides";
 import { artistKeyOf, artistsInLine, rankByTaste } from "./taste";
+import type { CuratedHomePicks } from "./aiHomeCurator";
 
 /* ------------------------------------------------------------------ types */
 
@@ -106,6 +107,56 @@ function dailyRotation<T>(items: readonly T[], seedKey: string, daySeed: number)
 
 function artistsWithIds(artists: readonly ArtistSignal[]): ArtistSignal[] {
   return artists.filter((a) => a.artistId);
+}
+
+function primaryArtistKey(name: string): string {
+  return name.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .split(/\s*(?:,|&|\bfeat(?:uring)?\.?\b|\bft\.?\b|\s+x\s+)\s*/i, 1)[0]
+    .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+export function dedupeArtistAnchors(artists: readonly ArtistSignal[]): ArtistSignal[] {
+  const ids = new Set<string>();
+  const names = new Set<string>();
+  return artists.filter((artist) => {
+    const name = primaryArtistKey(artist.name);
+    if ((artist.artistId && ids.has(artist.artistId)) || (name && names.has(name))) return false;
+    if (artist.artistId) ids.add(artist.artistId);
+    if (name) names.add(name);
+    return true;
+  });
+}
+
+export function canonicalArtworkThumb(thumb: string): string {
+  return thumb.trim().replace(/=(?:w\d+(?:-h\d+)?|s\d+)(?:-[a-z0-9]+)*$/i, "");
+}
+
+function normalizedTrackPart(value: string): string {
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
+function dedupeVisibleTracks(sections: HomeSection[]): HomeSection[] {
+  const ids = new Set<string>();
+  const titleArtists = new Set<string>();
+  const thumbs = new Set<string>();
+  const take = (track: Track): boolean => {
+    const titleArtist = `${normalizedTrackPart(track.title)}::${normalizedTrackPart(track.artist)}`;
+    const thumb = canonicalArtworkThumb(track.thumb);
+    if (ids.has(track.id) || titleArtists.has(titleArtist) || (!!thumb && thumbs.has(thumb))) return false;
+    ids.add(track.id);
+    titleArtists.add(titleArtist);
+    if (thumb) thumbs.add(thumb);
+    return true;
+  };
+  return sections.flatMap((section) => {
+    if (section.shelf) {
+      const shelf = { ...section.shelf, items: section.shelf.items.filter((item) => item.kind !== "track" || !item.track || take(item.track)) };
+      return shelf.items.length ? [{ ...section, shelf }] : [];
+    }
+    const items = section.items.filter((item) => item.style !== "track" || take(item.track));
+    return items.length || section.playlists?.length || section.moods?.length ? [{ ...section, items }] : [];
+  });
 }
 
 function bundleFor(ctx: BuildCtx, artist: ArtistSignal): ArtistBundle | null {
@@ -288,7 +339,7 @@ function describeFeed(
   const maxScore = top[0]?.score ?? 1;
   // Who the artist rows lean on: the artists you're into lately first, then your long-term favourites.
   const lately = artistsWithIds(profile.lately);
-  const anchors = [...lately, ...top.filter((a) => !lately.some((l) => l.key === a.key))];
+  const anchors = dedupeArtistAnchors([...lately, ...top.filter((a) => !lately.some((l) => l.key === a.key))]);
 
   /* ---- jump back in — the tiles, straight from history ---- */
   if (profile.recentlyPlayed.length >= 4) {
@@ -700,9 +751,10 @@ export function buildHomeSections(args: {
   taps?: Readonly<Record<string, number>>;
   /** "Not interested" songs (stores/homeEngagement hiddenNow) */
   hidden?: ReadonlySet<string>;
+  aiPicks?: CuratedHomePicks | null;
   now?: number;
 }): HomeSection[] {
-  const { profile, bundles, ytShelves, moods, market, taps = {}, hidden = new Set<string>(), now = Date.now() } = args;
+  const { profile, bundles, ytShelves, moods, market, taps = {}, hidden = new Set<string>(), aiPicks, now = Date.now() } = args;
   const ctx: BuildCtx = { profile, bundles, usedTracks: new Set(), usedAlbums: new Set(), hidden };
 
   const descriptors = describeFeed(profile, ytShelves, now, moods, market)
@@ -729,7 +781,16 @@ export function buildHomeSections(args: {
     }
   }
 
-  return sections;
+  const withCurator = aiPicks?.songs.length ? [{
+    id: "ai-home-picks",
+    kind: "ai-home-picks",
+    title: aiPicks.headline,
+    subtitle: aiPicks.subtitle,
+    layout: "row" as const,
+    priority: 100,
+    items: aiPicks.songs.map((track) => ({ style: "track" as const, track })),
+  }, ...sections] : sections;
+  return dedupeVisibleTracks(withCurator).slice(0, MAX_SECTIONS);
 }
 
 /** Cards' pastel treatments (mix bands / radio tiles) — picked by stable id hash. */

@@ -22,7 +22,7 @@ async function load(entry) {
 }
 const taste = await load("../src/lib/recs/taste.ts");
 const { findSides } = await load("../src/lib/recs/sides.ts");
-const { buildHomeSections } = await load("../src/lib/recs/sections.ts");
+const { buildHomeSections, canonicalArtworkThumb, dedupeArtistAnchors } = await load("../src/lib/recs/sections.ts");
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 10, 3, 12);
@@ -151,7 +151,8 @@ const feedBundles = () =>
 test("the feed: your mixes are one per side, then heavy rotation; every mix three parts familiar to one part new", () => {
   const sections = buildHomeSections({ profile: feedProfile(), bundles: feedBundles(), ytShelves: null, now: NOW });
   const ids = sections.map((s) => s.id);
-  assert.deepEqual(ids.slice(0, 3), ["jump-back-in", "your-mixes", "heavy-rotation"], ids.join(" → "));
+  assert.deepEqual(ids.slice(0, 2), ["jump-back-in", "your-mixes"], ids.join(" → "));
+  assert.equal(ids.includes("heavy-rotation"), false, "tracks already visible in Jump back in are not repeated on another shelf");
   const mixes = sections[1].items;
   assert.deepEqual(mixes.filter((i) => i.style === "side").map((i) => i.letter), ["A", "B"]);
   const sideA = mixes[0];
@@ -161,7 +162,7 @@ test("the feed: your mixes are one per side, then heavy rotation; every mix thre
   assert.equal(tracks.filter((t, i) => i % 4 === 3).every(newcomer), true, "every fourth song is new");
   assert.equal(tracks.slice(0, 3).some(newcomer), false, "the mix opens on what you know");
   assert.equal(sideA.fresh, tracks.filter(newcomer).length);
-  assert.equal(sections.find((s) => s.id === "heavy-rotation").layout, "list");
+  assert.equal(sections.some((section) => section.id === "heavy-rotation"), false);
   assert.equal(sections.every((s) => typeof s.kind === "string" && s.kind), true, "every row carries its kind");
 });
 
@@ -185,4 +186,38 @@ test("the feed: the artist rows lean on who you're into lately", () => {
   const sections = buildHomeSections({ profile: feedProfile(), bundles: feedBundles(), ytShelves: null, now: NOW });
   const firstMoreLike = sections.find((s) => s.kind === "more-like");
   assert.equal(firstMoreLike.anchorKey, "sid sriram", "lately beats the long-term top artist (Arijit Singh)");
+});
+
+test("curated shelves deduplicate track identity and size-suffixed artwork", () => {
+  const sections = buildHomeSections({
+    profile: feedProfile(),
+    bundles: new Map(),
+    ytShelves: null,
+    aiPicks: {
+      headline: "For you",
+      subtitle: "",
+      cachedAt: NOW,
+      songs: [
+        song("pick-1", "Artist", { title: "Same Song", thumb: "https://img/cover=w120-h120-l90-rj" }),
+        song("pick-2", "Artist", { title: " same   song ", thumb: "https://img/other" }),
+        song("pick-3", "Other Artist", { title: "Another Song", thumb: "https://img/cover=w600-h600-l90-rj" }),
+        song("pick-4", "Third Artist", { title: "Third Song", thumb: "https://img/unique=s120-c-k-c0x00ffffff-no-rj" }),
+      ],
+    },
+    now: NOW,
+  });
+  const curated = sections[0];
+  assert.equal(curated.id, "ai-home-picks");
+  assert.deepEqual(curated.items.map((item) => item.track.id), ["pick-1", "pick-4"]);
+  assert.equal(canonicalArtworkThumb("https://img/cover=w120-h120-l90-rj"), "https://img/cover");
+  assert.equal(canonicalArtworkThumb("https://img/unique=s120-c-k-c0x00ffffff-no-rj"), "https://img/unique");
+});
+
+test("artist anchors deduplicate collaboration credits by artist id and primary name", () => {
+  const anchors = dedupeArtistAnchors([
+    artist("first-credit", "Luna, Nova", "same-id", 90),
+    artist("alias-credit", "Luna & Guest", "other-id", 80),
+    artist("same-name", "Luna feat. Someone", "third-id", 70),
+  ]);
+  assert.deepEqual(anchors.map((item) => item.key), ["first-credit"]);
 });

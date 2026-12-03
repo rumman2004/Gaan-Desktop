@@ -42,6 +42,10 @@ export const STREAM_QUALITY_LABEL: Record<StreamQuality, string> = {
 };
 
 export const ENV_GEMINI_KEY = ((import.meta.env?.VITE_GEMINI_API_KEY || import.meta.env?.GEMINI_API_KEY || "") as string).trim();
+export const ENV_NVIDIA_KEY = ((import.meta.env?.VITE_NVIDIA_API_KEY || import.meta.env?.NVIDIA_API_KEY || "") as string).trim();
+export const ENV_NVIDIA_MODEL = ((import.meta.env?.VITE_NVIDIA_MODEL || import.meta.env?.NVIDIA_MODEL || "meta/llama-3.3-70b-instruct") as string).trim();
+export const ENV_OPENROUTER_KEY = ((import.meta.env?.VITE_OPENROUTER_API_KEY || import.meta.env?.OPENROUTER_API_KEY || "") as string).trim();
+export const ENV_OPENROUTER_MODEL = ((import.meta.env?.VITE_OPENROUTER_MODEL || import.meta.env?.OPENROUTER_MODEL || "openrouter/free") as string).trim();
 export const ENV_GROQ_KEY = ((import.meta.env?.VITE_GROQ_API_KEY || import.meta.env?.GROQ_API_KEY || "") as string).trim();
 export const ENV_COHERE_KEY = ((import.meta.env?.VITE_COHERE_API_KEY || import.meta.env?.COHERE_API_KEY || "") as string).trim();
 export const ENV_OPENAI_KEY = ((import.meta.env?.VITE_OPENAI_API_KEY || import.meta.env?.OPENAI_API_KEY || "") as string).trim();
@@ -105,13 +109,18 @@ interface SettingsState {
   filterNonMusicAudio: boolean;
 
   /* AI Recommendations & Smart Shuffle */
-  aiProvider: "auto" | "gemini" | "groq" | "cohere" | "openai";
+  aiProvider: "auto" | "gemini" | "nvidia" | "openrouter" | "groq" | "cohere" | "openai";
   geminiApiKey: string;
+  nvidiaApiKey: string;
+  nvidiaModel: string;
+  openrouterApiKey: string;
+  openrouterModel: string;
   groqApiKey: string;
   cohereApiKey: string;
   openaiApiKey: string;
   openaiBaseUrl: string;
   openaiModel: string;
+  aiHomeRecs: boolean;
   aiSmartShuffle: boolean;
 
   /* Miscellaneous */
@@ -151,13 +160,18 @@ interface SettingsState {
   setLyricsOffset(seconds: number): void;
   setLocalMusicFolder(v: string | null): void;
   setFilterNonMusicAudio(v: boolean): void;
-  setAiProvider(provider: "auto" | "gemini" | "groq" | "cohere" | "openai"): void;
+  setAiProvider(provider: "auto" | "gemini" | "nvidia" | "openrouter" | "groq" | "cohere" | "openai"): void;
   setGeminiApiKey(key: string): void;
+  setNvidiaApiKey(key: string): void;
+  setNvidiaModel(model: string): void;
+  setOpenrouterApiKey(key: string): void;
+  setOpenrouterModel(model: string): void;
   setGroqApiKey(key: string): void;
   setCohereApiKey(key: string): void;
   setOpenaiApiKey(key: string): void;
   setOpenaiBaseUrl(url: string): void;
   setOpenaiModel(model: string): void;
+  setAiHomeRecs(v: boolean): void;
   setAiSmartShuffle(v: boolean): void;
   setDontRepeatSuggestions(v: boolean): void;
   setHideVolumeBar(v: boolean): void;
@@ -204,11 +218,16 @@ export const useSettings = create<SettingsState>()(
 
       aiProvider: "auto",
       geminiApiKey: ENV_GEMINI_KEY,
+      nvidiaApiKey: ENV_NVIDIA_KEY,
+      nvidiaModel: ENV_NVIDIA_MODEL,
+      openrouterApiKey: ENV_OPENROUTER_KEY,
+      openrouterModel: ENV_OPENROUTER_MODEL,
       groqApiKey: ENV_GROQ_KEY,
       cohereApiKey: ENV_COHERE_KEY,
       openaiApiKey: ENV_OPENAI_KEY,
       openaiBaseUrl: ENV_OPENAI_BASE,
       openaiModel: ENV_OPENAI_MODEL,
+      aiHomeRecs: true,
       aiSmartShuffle: true,
 
       dontRepeatSuggestions: false,
@@ -255,11 +274,16 @@ export const useSettings = create<SettingsState>()(
       setFilterNonMusicAudio: (filterNonMusicAudio) => set({ filterNonMusicAudio }),
       setAiProvider: (aiProvider) => set({ aiProvider }),
       setGeminiApiKey: (geminiApiKey) => set({ geminiApiKey: geminiApiKey.trim() }),
+      setNvidiaApiKey: (nvidiaApiKey) => set({ nvidiaApiKey: nvidiaApiKey.trim() }),
+      setNvidiaModel: (nvidiaModel) => set({ nvidiaModel: nvidiaModel.trim() }),
+      setOpenrouterApiKey: (openrouterApiKey) => set({ openrouterApiKey: openrouterApiKey.trim() }),
+      setOpenrouterModel: (openrouterModel) => set({ openrouterModel: openrouterModel.trim() }),
       setGroqApiKey: (groqApiKey) => set({ groqApiKey: groqApiKey.trim() }),
       setCohereApiKey: (cohereApiKey) => set({ cohereApiKey: cohereApiKey.trim() }),
       setOpenaiApiKey: (openaiApiKey) => set({ openaiApiKey: openaiApiKey.trim() }),
       setOpenaiBaseUrl: (openaiBaseUrl) => set({ openaiBaseUrl: openaiBaseUrl.trim() }),
       setOpenaiModel: (openaiModel) => set({ openaiModel: openaiModel.trim() }),
+      setAiHomeRecs: (aiHomeRecs) => set({ aiHomeRecs }),
       setAiSmartShuffle: (aiSmartShuffle) => set({ aiSmartShuffle }),
       setDontRepeatSuggestions: (dontRepeatSuggestions) => set({ dontRepeatSuggestions }),
       setHideVolumeBar: (hideVolumeBar) => set({ hideVolumeBar }),

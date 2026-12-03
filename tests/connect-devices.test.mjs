@@ -17,6 +17,7 @@ const component = build({
       export { PlayerBar } from "./src/components/PlayerBar";
       export { useConnectDevices } from "./src/services/playbackSync/useConnectDevices";
       export { usePlayback } from "./src/stores/playback";
+      export { usePlayer } from "./src/stores/player";
       export { useSession } from "./src/lib/session";`,
     resolveDir: fileURLToPath(new URL("..", import.meta.url)), loader: "tsx",
   },
@@ -184,7 +185,7 @@ test("player bar and open picker remove Playing on and active highlights when th
       await act(async () => root.render(React.createElement(PlayerBar)));
       await act(async () => document.querySelector("[aria-label='Connect to a device']").click());
       assert.equal(document.querySelector("[title='Playing on Pixel 8']")?.textContent.trim(), "Playing on Pixel 8");
-      assert.match(document.querySelector(".connect-device-row.is-active")?.getAttribute("aria-label"), /Pixel 8, Playing/);
+      assert.match(document.querySelector(".connect-device-row.is-active")?.getAttribute("aria-label"), /Pixel 8, Listening remotely/);
       assert.equal(document.querySelector(".device-switch-button").classList.contains("is-remote"), true);
       await act(async () => usePlayback.setState({ devices: backend.getState().devices.map((device) =>
         device.deviceId === ids.phone ? { ...device, online: false } : device) }));
@@ -279,7 +280,7 @@ test("RPC rejection and timed-out pending receipts do not show successful transf
   off();
 });
 
-test("picker renders the empty state and clicking an online device starts transfer", async () => {
+test("picker shows the own computer once, hides the active remote owner from targets and transfers devices", async () => {
   const { DeviceSwitchButton } = await component;
   const { ConnectDevicesController } = await bundled;
   const backend = source({ transfer: async () => pendingTransfer() });
@@ -289,6 +290,10 @@ test("picker renders the empty state and clicking an online device starts transf
     await act(async () => document.querySelector("[aria-label='Connect to a device']").click());
     assert.equal(document.body.textContent.includes("Pixel 8"), true);
     assert.equal(document.body.textContent.includes("Windows PC"), true);
+    assert.equal(document.querySelectorAll("button[aria-label*='Pixel 8']").length, 1, "the active owner appears only in the featured row");
+    assert.match(document.body.textContent, /Current device/);
+    assert.match(document.body.textContent, /Select another device/);
+    assert.match(document.body.textContent, /Audio output/);
     await act(async () => document.querySelector("button[aria-label*='Pixel 8']").click());
     assert.equal(controller.getSnapshot().selection.phase, "connecting");
     await act(async () => backend.emitReceipt({ ...pendingTransfer().command, status: "applied", acknowledgedMs: 2 }));
@@ -303,5 +308,24 @@ test("picker renders the empty state and clicking an online device starts transf
     await act(async () => root.render(React.createElement(DeviceSwitchButton, { controller: emptyController })));
     await act(async () => document.querySelector("[aria-label='Connect to a device']").click());
     assert.match(document.body.textContent, /No other devices found/);
+    assert.match(document.body.textContent, /Current device/);
+    assert.match(document.body.textContent, /Windows PC/);
+  });
+});
+
+test("signed-out picker still shows the local desktop and a sign-in prompt", async () => {
+  const { DeviceSwitchButton } = await component;
+  const { ConnectDevicesController } = await bundled;
+  const backend = source({ phase: "signed-out" });
+  backend.set({ deviceId: null, instanceId: null, devices: [], state: null });
+  const controller = new ConnectDevicesController(backend);
+  await withDom(async (root) => {
+    await act(async () => root.render(React.createElement(DeviceSwitchButton, { controller })));
+    await act(async () => document.querySelector("[aria-label='Connect to a device']").click());
+    assert.match(document.body.textContent, /Current device/);
+    assert.match(document.body.textContent, /Windows PC|Linux PC|Mac|This computer/);
+    assert.match(document.body.textContent, /Sign in to connect your other devices/);
+    assert.equal(document.querySelectorAll(".connect-device-row.is-active").length, 0,
+      "an idle local computer is shown without inventing playback ownership");
   });
 });

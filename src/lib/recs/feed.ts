@@ -28,6 +28,9 @@ import { getArtistBundle, peekBundle, pruneBundles, useBundleCacheVersion, type 
 import { useTasteProfile, type ArtistSignal, type TasteProfile } from "./profile";
 import { buildHomeSections, type HomeSection } from "./sections";
 import { coverRead } from "../palette";
+import { currentHomePicks, curateHomePicks, useAIHomePicks } from "./aiHomeCurator";
+import { useSettings } from "../../stores/settings";
+import type { CuratedHomePicks } from "./aiHomeCurator";
 
 /* ------------------------------------------------------- youtube feed cache */
 /* Stale-while-revalidate: a manual refresh marks the caches stale and the
@@ -220,7 +223,11 @@ function collectBundles(profile: TasteProfile, ids: string[] | null): Map<string
 
 /* -------------------------------------------------------------- orchestration */
 
-async function orchestrate(profile: TasteProfile, apply: (sections: HomeSection[]) => void): Promise<void> {
+async function orchestrate(
+  profile: TasteProfile,
+  apply: (sections: HomeSection[]) => void,
+  getAiPicks: () => CuratedHomePicks | null
+): Promise<void> {
   pruneBundles();
   // Home's crate takes the market's playlists whatever the maturity; they load alongside the artist pages.
   const marketLoad = loadMarketShelves();
@@ -245,7 +252,8 @@ async function orchestrate(profile: TasteProfile, apply: (sections: HomeSection[
   await Promise.all(seeds.map((a) => getArtistBundle(a.artistId as string)));
 
   const seedIds = seeds.map((a) => a.artistId as string);
-  apply(buildHomeSections({ profile, bundles: collectBundles(profile, seedIds), ytShelves: null, market: cachedMarketShelves(), ...yourHome() }));
+  apply(buildHomeSections({ profile, bundles: collectBundles(profile, seedIds), ytShelves: null, market: cachedMarketShelves(),
+    aiPicks: getAiPicks(), ...yourHome() }));
 
   // Wave 3 — related artists' pages feed the discovery pools; YouTube's own
   // feed covers cold start and pads a thin feed.
@@ -265,6 +273,7 @@ async function orchestrate(profile: TasteProfile, apply: (sections: HomeSection[
       bundles: collectBundles(profile, [...seedIds, ...relatedIds]),
       ytShelves: wantYt ? market : null,
       market,
+      aiPicks: getAiPicks(),
       ...yourHome(),
     })
   );
@@ -316,6 +325,9 @@ async function homeLead(sections: HomeSection[]): Promise<PlaylistCard | null> {
 export function useHomeFeed(): { sections: HomeSection[]; profile: TasteProfile | null } {
   const profile = useTasteProfile();
   const reloadNonce = useUI((s) => s.homeReloadNonce);
+  const aiHomeRecs = useSettings((s) => s.aiHomeRecs);
+  const matchLanguage = useSettings((s) => s.matchLanguage);
+  const aiPicksVersion = useAIHomePicks((s) => s.version);
   // The disk-backed caches rehydrate after first paint (cold start) and the
   // background refreshes write through — either landing repaints wave 0 with
   // the now-available covers, no network needed.
@@ -326,13 +338,18 @@ export function useHomeFeed(): { sections: HomeSection[]; profile: TasteProfile 
   const hiddenVersion = useHomeEngagement((s) => s.hiddenVersion);
   const [sections, setSections] = useState<HomeSection[]>([]);
   const runSeq = useRef(0);
+  const lastReloadNonce = useRef(reloadNonce);
   const signature = profile?.signature ?? "";
 
   useEffect(() => {
+    const forceAiRefresh = reloadNonce !== lastReloadNonce.current;
+    lastReloadNonce.current = reloadNonce;
     if (!profile) {
       setSections([]);
       return;
     }
+    if (aiHomeRecs) void curateHomePicks(profile, { force: forceAiRefresh });
+    const aiPicks = (): CuratedHomePicks | null => aiHomeRecs ? currentHomePicks(profile) : null;
     const seq = ++runSeq.current;
     const apply = (next: HomeSection[]): void => {
       if (runSeq.current !== seq) return;
@@ -355,6 +372,7 @@ export function useHomeFeed(): { sections: HomeSection[]; profile: TasteProfile 
         ytShelves: profile.maturity === "cold" || profile.maturity === "light" ? cachedMarketShelves() : null,
         moods: moodsCache?.titles ?? undefined,
         market: cachedMarketShelves(),
+        aiPicks: aiPicks(),
         ...yourHome(),
       })
     );
@@ -375,6 +393,7 @@ export function useHomeFeed(): { sections: HomeSection[]; profile: TasteProfile 
             // country list, and only after the provider had its chance.
             moods: (moodTitles ?? FALLBACK_MOODS.map((m) => m.title)) as string[],
             market: shelves,
+            aiPicks: aiPicks(),
             ...yourHome(),
           })
         );
@@ -383,13 +402,13 @@ export function useHomeFeed(): { sections: HomeSection[]; profile: TasteProfile 
     }
 
     const timer = window.setTimeout(() => {
-      void orchestrate(profile, apply);
+      void orchestrate(profile, apply, aiPicks);
     }, 250);
     return () => window.clearTimeout(timer);
     // Re-run when the underlying signals move, when the user asks for a
     // manual refresh from the TopBar, or when a disk-backed cache lands.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [signature, reloadNonce, bundlesVersion, marketVersion, hiddenVersion]);
+  }, [signature, reloadNonce, bundlesVersion, marketVersion, hiddenVersion, aiHomeRecs, matchLanguage, aiPicksVersion]);
 
   return { sections, profile };
 }
