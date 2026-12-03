@@ -6,7 +6,8 @@
 -- migrations/0004-room-queue-and-away.sql for longer room queues, and
 -- migrations/0005-advisor-fixes.sql for the database advisors' fixes,
 -- migrations/0006-playback-devices.sql for account-wide playback, and
--- migrations/0007-playback-cleanup.sql for device and lease cleanup.
+-- migrations/0007-playback-cleanup.sql for device and lease cleanup, and
+-- migrations/0008-ai-provider-pool.sql for the private AI provider pool.
 
 -- One row per user. The UNIQUE constraint is what guarantees no two
 -- accounts can ever claim the same username (the app checks availability
