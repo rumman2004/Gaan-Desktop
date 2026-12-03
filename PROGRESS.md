@@ -282,3 +282,52 @@ unrelated changes. Commit each completed phase. If context runs low, stop at a
 tested phase boundary, replace Exact next steps with the precise remaining work,
 and ask the user to say "continue from PROGRESS.md". Never represent pending
 desktop integration, deployment or handoff as complete.
+
+## AI Provider Pool work (2026-12-03)
+
+### Current boundary
+
+Phase 1 local audit/design is complete in `AI_POOL_DESIGN.md`. No AI-pool code,
+migrations, live Supabase calls, deployments, or secret reads have been made.
+The next additive migration is `0008-ai-provider-pool.sql`; migrations 0001-0007
+and the playback-sync contract are outside scope.
+
+### Phase status
+
+| Phase | Status | Deliverable |
+| --- | --- | --- |
+| 1. Audit | Complete | `AI_POOL_DESIGN.md`; desktop and mobile client/backend surface audit. |
+| 2. Database | Pending | Additive 0008 migration, Vault-backed key rows, quota functions, SQL tests. |
+| 3. Edge Functions | Pending | Shared provider pool/adapters and guarded feature/admin functions. |
+| 4. Desktop | Pending | Edge-only client and admin Settings UI. |
+| 5. Verification | Pending | Offline verification, deploy/runbook docs; no live deployment. |
+| 6. Mobile | Pending | Port client/admin UI after desktop work; preserve playback contract. |
+
+### Phase 1 evidence and blockers
+
+- Desktop migration history ends at 0007; no local AI provider pool, `play_events`,
+  `track_tags`, or recommendation Edge Functions were found.
+- Desktop and mobile currently call providers directly, persist provider keys in
+  settings, and build prompts from history/listening signals. The new design
+  replaces that path with authenticated Edge Functions and metadata-only
+  provider requests.
+- Both clients' settings sync upload strips only device-owned settings before
+  upserting to `user_data`; saved AI keys may therefore already have been synced.
+  No live rows were inspected. Migration 0008 must scrub legacy key fields, and
+  the owner should treat synced credentials as potentially exposed and rotate
+  them after migration.
+- Mobile project selected for later implementation:
+  `D:\Rumman Ahmed\Projects\depolyed\Gaan IOS`. It has pre-existing modified
+  Gradle cache/lock files and no Git origin. Preserve these files and do not
+  claim mobile work is committed or pushed.
+- Provider rate/model research against official docs remains for Phase 2; no
+  provider limits have been guessed in the design.
+
+### Exact next steps
+
+1. Implement only additive database objects in migration 0008. Include safe
+   cleanup of legacy AI credentials from `user_data` settings payloads.
+2. Add offline SQL tests for deny-all RLS, function grants/search paths, Vault
+   secret references, selection reservations, adaptive limits, cooldowns,
+   daily reset, user caps and key deletion. Do not contact a live project.
+3. Commit the completed database phase before beginning Edge Functions.
