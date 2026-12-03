@@ -12,6 +12,7 @@ export const THEME_LABELS: Record<ThemeMode, string> = {
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { storage } from "../lib/persist";
+import { stripLegacyAiKeyFields } from "../lib/settingsPrivacy";
 import type { MatchLanguage } from "../../electron/track-match";
 
 export type StreamQuality = "low" | "medium" | "high" | "lossless";
@@ -41,14 +42,8 @@ export const STREAM_QUALITY_LABEL: Record<StreamQuality, string> = {
   lossless: "Lossless",
 };
 
-export const ENV_GEMINI_KEY = ((import.meta.env?.VITE_GEMINI_API_KEY || import.meta.env?.GEMINI_API_KEY || "") as string).trim();
-export const ENV_NVIDIA_KEY = ((import.meta.env?.VITE_NVIDIA_API_KEY || import.meta.env?.NVIDIA_API_KEY || "") as string).trim();
 export const ENV_NVIDIA_MODEL = ((import.meta.env?.VITE_NVIDIA_MODEL || import.meta.env?.NVIDIA_MODEL || "meta/llama-3.3-70b-instruct") as string).trim();
-export const ENV_OPENROUTER_KEY = ((import.meta.env?.VITE_OPENROUTER_API_KEY || import.meta.env?.OPENROUTER_API_KEY || "") as string).trim();
 export const ENV_OPENROUTER_MODEL = ((import.meta.env?.VITE_OPENROUTER_MODEL || import.meta.env?.OPENROUTER_MODEL || "openrouter/free") as string).trim();
-export const ENV_GROQ_KEY = ((import.meta.env?.VITE_GROQ_API_KEY || import.meta.env?.GROQ_API_KEY || "") as string).trim();
-export const ENV_COHERE_KEY = ((import.meta.env?.VITE_COHERE_API_KEY || import.meta.env?.COHERE_API_KEY || "") as string).trim();
-export const ENV_OPENAI_KEY = ((import.meta.env?.VITE_OPENAI_API_KEY || import.meta.env?.OPENAI_API_KEY || "") as string).trim();
 export const ENV_OPENAI_BASE = ((import.meta.env?.VITE_OPENAI_BASE_URL || import.meta.env?.OPENAI_BASE_URL || "https://api.xingchiapi.com/v1") as string).trim();
 export const ENV_OPENAI_MODEL = ((import.meta.env?.VITE_OPENAI_MODEL || import.meta.env?.OPENAI_MODEL || "gpt-6.1-sol") as string).trim();
 
@@ -161,14 +156,8 @@ interface SettingsState {
   setLocalMusicFolder(v: string | null): void;
   setFilterNonMusicAudio(v: boolean): void;
   setAiProvider(provider: "auto" | "gemini" | "nvidia" | "openrouter" | "groq" | "cohere" | "openai"): void;
-  setGeminiApiKey(key: string): void;
-  setNvidiaApiKey(key: string): void;
   setNvidiaModel(model: string): void;
-  setOpenrouterApiKey(key: string): void;
   setOpenrouterModel(model: string): void;
-  setGroqApiKey(key: string): void;
-  setCohereApiKey(key: string): void;
-  setOpenaiApiKey(key: string): void;
   setOpenaiBaseUrl(url: string): void;
   setOpenaiModel(model: string): void;
   setAiHomeRecs(v: boolean): void;
@@ -217,14 +206,14 @@ export const useSettings = create<SettingsState>()(
       filterNonMusicAudio: true,
 
       aiProvider: "auto",
-      geminiApiKey: ENV_GEMINI_KEY,
-      nvidiaApiKey: ENV_NVIDIA_KEY,
+      geminiApiKey: "",
+      nvidiaApiKey: "",
       nvidiaModel: ENV_NVIDIA_MODEL,
-      openrouterApiKey: ENV_OPENROUTER_KEY,
+      openrouterApiKey: "",
       openrouterModel: ENV_OPENROUTER_MODEL,
-      groqApiKey: ENV_GROQ_KEY,
-      cohereApiKey: ENV_COHERE_KEY,
-      openaiApiKey: ENV_OPENAI_KEY,
+      groqApiKey: "",
+      cohereApiKey: "",
+      openaiApiKey: "",
       openaiBaseUrl: ENV_OPENAI_BASE,
       openaiModel: ENV_OPENAI_MODEL,
       aiHomeRecs: true,
@@ -273,14 +262,8 @@ export const useSettings = create<SettingsState>()(
       setLocalMusicFolder: (localMusicFolder) => set({ localMusicFolder }),
       setFilterNonMusicAudio: (filterNonMusicAudio) => set({ filterNonMusicAudio }),
       setAiProvider: (aiProvider) => set({ aiProvider }),
-      setGeminiApiKey: (geminiApiKey) => set({ geminiApiKey: geminiApiKey.trim() }),
-      setNvidiaApiKey: (nvidiaApiKey) => set({ nvidiaApiKey: nvidiaApiKey.trim() }),
       setNvidiaModel: (nvidiaModel) => set({ nvidiaModel: nvidiaModel.trim() }),
-      setOpenrouterApiKey: (openrouterApiKey) => set({ openrouterApiKey: openrouterApiKey.trim() }),
       setOpenrouterModel: (openrouterModel) => set({ openrouterModel: openrouterModel.trim() }),
-      setGroqApiKey: (groqApiKey) => set({ groqApiKey: groqApiKey.trim() }),
-      setCohereApiKey: (cohereApiKey) => set({ cohereApiKey: cohereApiKey.trim() }),
-      setOpenaiApiKey: (openaiApiKey) => set({ openaiApiKey: openaiApiKey.trim() }),
       setOpenaiBaseUrl: (openaiBaseUrl) => set({ openaiBaseUrl: openaiBaseUrl.trim() }),
       setOpenaiModel: (openaiModel) => set({ openaiModel: openaiModel.trim() }),
       setAiHomeRecs: (aiHomeRecs) => set({ aiHomeRecs }),
@@ -291,6 +274,9 @@ export const useSettings = create<SettingsState>()(
     }),
     {
       name: "settings",
+      version: 2,
+      migrate: (persistedState) => stripLegacyAiKeyFields(persistedState as SettingsState),
+      partialize: (state) => stripLegacyAiKeyFields(state),
       storage: createJSONStorage(() => storage),
     }
   )

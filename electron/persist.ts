@@ -2,6 +2,7 @@
 import { app } from "electron";
 import * as fs from "fs";
 import * as path from "path";
+import { stripLegacyAiKeysFromEnvelope } from "../src/lib/settingsPrivacy";
 
 function dataDir(): string {
   const dir = path.join(app.getPath("userData"), "data");
@@ -42,11 +43,43 @@ function safeName(name: string): string {
 
 export function readData(name: string): unknown {
   const file = path.join(dataDir(), `${safeName(name)}.json`);
+  if (name === "settings") scrubLegacySettingsBackups();
+  if (!fs.existsSync(file)) return null;
+  let data: unknown;
   try {
-    if (!fs.existsSync(file)) return null;
-    return JSON.parse(fs.readFileSync(file, "utf-8"));
+    data = JSON.parse(fs.readFileSync(file, "utf-8"));
   } catch {
     return null;
+  }
+  if (name !== "settings") return data;
+  const clean = stripLegacyAiKeysFromEnvelope(data);
+  if (JSON.stringify(clean) !== JSON.stringify(data)) writeDataSync(name, clean);
+  return clean;
+}
+
+let legacySettingsBackupsScrubbed = false;
+function scrubLegacySettingsBackups(): void {
+  if (legacySettingsBackupsScrubbed) return;
+  const dir = path.join(dataDir(), "backups");
+  if (!fs.existsSync(dir)) {
+    legacySettingsBackupsScrubbed = true;
+    return;
+  }
+  try {
+    for (const entry of fs.readdirSync(dir)) {
+      if (!entry.startsWith("settings-") || !entry.endsWith(".json")) continue;
+      const file = path.join(dir, entry);
+      try {
+        const data = JSON.parse(fs.readFileSync(file, "utf-8"));
+        const clean = stripLegacyAiKeysFromEnvelope(data);
+        if (JSON.stringify(clean) !== JSON.stringify(data)) fs.writeFileSync(file, JSON.stringify(clean), "utf-8");
+      } catch (err) {
+        console.warn("[GAAN] Could not scrub a legacy settings backup:", err);
+      }
+    }
+    legacySettingsBackupsScrubbed = true;
+  } catch (err) {
+    console.warn("[GAAN] Could not inspect settings backups for legacy AI keys:", err);
   }
 }
 

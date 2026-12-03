@@ -2,6 +2,7 @@ import { SYNCED_STORES } from "../src/lib/config";
 import { artworkUrlOk } from "../src/lib/artwork";
 import { eqGainsOk, eqPresetsOk, matchLanguageOk } from "./backup-transfer";
 import { DEVICE_SETTINGS_FIELDS } from "./sync-merge";
+import { LEGACY_AI_KEY_FIELDS } from "../src/lib/settingsPrivacy";
 
 export const MAX_CLOUD_PAYLOAD_BYTES = 8 * 1024 * 1024;
 const MAX_NODES = 200_000;
@@ -197,6 +198,11 @@ export function validateCloudPayload(name: string, payload: unknown): boolean {
     }
   } else if (name === "settings") {
     for (const [key, v] of Object.entries(state)) {
+      if ((LEGACY_AI_KEY_FIELDS as readonly string[]).includes(key)) {
+        delete state[key];
+        sanitized = true;
+        continue;
+      }
       // Device-owned fields must never arrive from the cloud: strip them so a
       // hostile row cannot plant a path on a fresh machine (local values are
       // re-attached by the device merge, and consumption re-gates anyway).

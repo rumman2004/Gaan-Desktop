@@ -97,7 +97,7 @@ import { upgradeArtwork } from "../lib/artwork";
 import { EQ_RANGE, eqY } from "../lib/eqScale";
 import brandLogo from "../assets/brand/GAAN-logo.svg";
 import brandText from "../assets/brand/GAAN-Text.svg";
-import { NVIDIA_FREE_MODELS, OPENROUTER_FREE_MODELS, testAiKey } from "../lib/aiRecs";
+import { NVIDIA_FREE_MODELS, OPENROUTER_FREE_MODELS } from "../lib/aiRecs";
 
 type Glyph = React.ComponentType<{ className?: string }>;
 
@@ -904,101 +904,20 @@ const AI_PROVIDER_OPTIONS: {
 
 function AIPane() {
   const aiProvider = useSettings((s) => s.aiProvider);
-  const geminiApiKey = useSettings((s) => s.geminiApiKey);
-  const nvidiaApiKey = useSettings((s) => s.nvidiaApiKey);
   const nvidiaModel = useSettings((s) => s.nvidiaModel);
-  const openrouterApiKey = useSettings((s) => s.openrouterApiKey);
   const openrouterModel = useSettings((s) => s.openrouterModel);
-  const groqApiKey = useSettings((s) => s.groqApiKey);
-  const cohereApiKey = useSettings((s) => s.cohereApiKey);
-  const openaiApiKey = useSettings((s) => s.openaiApiKey);
   const openaiBaseUrl = useSettings((s) => s.openaiBaseUrl);
   const openaiModel = useSettings((s) => s.openaiModel);
   const aiSmartShuffle = useSettings((s) => s.aiSmartShuffle);
   const aiHomeRecs = useSettings((s) => s.aiHomeRecs);
 
   const setAiProvider = useSettings((s) => s.setAiProvider);
-  const setGeminiApiKey = useSettings((s) => s.setGeminiApiKey);
-  const setNvidiaApiKey = useSettings((s) => s.setNvidiaApiKey);
   const setNvidiaModel = useSettings((s) => s.setNvidiaModel);
-  const setOpenrouterApiKey = useSettings((s) => s.setOpenrouterApiKey);
   const setOpenrouterModel = useSettings((s) => s.setOpenrouterModel);
-  const setGroqApiKey = useSettings((s) => s.setGroqApiKey);
-  const setCohereApiKey = useSettings((s) => s.setCohereApiKey);
-  const setOpenaiApiKey = useSettings((s) => s.setOpenaiApiKey);
   const setOpenaiBaseUrl = useSettings((s) => s.setOpenaiBaseUrl);
   const setOpenaiModel = useSettings((s) => s.setOpenaiModel);
   const setAiSmartShuffle = useSettings((s) => s.setAiSmartShuffle);
   const setAiHomeRecs = useSettings((s) => s.setAiHomeRecs);
-  const toast = useUI((s) => s.toast);
-
-  const [testingGroq, setTestingGroq] = useState(false);
-  const [testingGemini, setTestingGemini] = useState(false);
-  const [testingNvidia, setTestingNvidia] = useState(false);
-  const [testingOpenrouter, setTestingOpenrouter] = useState(false);
-  const [testingCohere, setTestingCohere] = useState(false);
-  const [testingOpenAI, setTestingOpenAI] = useState(false);
-
-  const testGroq = async () => {
-    if (!groqApiKey.trim()) {
-      toast("Enter a Groq API key first", "warning");
-      return;
-    }
-    setTestingGroq(true);
-    const res = await testAiKey("groq", groqApiKey);
-    setTestingGroq(false);
-    toast(res.message, res.ok ? "success" : "error");
-  };
-
-  const testGemini = async () => {
-    if (!geminiApiKey.trim()) {
-      toast("Enter a Gemini API key first", "warning");
-      return;
-    }
-    setTestingGemini(true);
-    const res = await testAiKey("gemini", geminiApiKey);
-    setTestingGemini(false);
-    toast(res.message, res.ok ? "success" : "error");
-  };
-
-  const testNvidia = async () => {
-    setTestingNvidia(true);
-    try {
-      const res = await testAiKey("nvidia", nvidiaApiKey, { model: nvidiaModel });
-      toast(res.message, res.ok ? "success" : "error");
-    } finally { setTestingNvidia(false); }
-  };
-
-  const testOpenrouter = async () => {
-    setTestingOpenrouter(true);
-    try {
-      const res = await testAiKey("openrouter", openrouterApiKey, { model: openrouterModel });
-      toast(res.message, res.ok ? "success" : "error");
-    } finally { setTestingOpenrouter(false); }
-  };
-
-  const testCohere = async () => {
-    if (!cohereApiKey.trim()) {
-      toast("Enter a Cohere API key first", "warning");
-      return;
-    }
-    setTestingCohere(true);
-    const res = await testAiKey("cohere", cohereApiKey);
-    setTestingCohere(false);
-    toast(res.message, res.ok ? "success" : "error");
-  };
-
-  const testOpenAI = async () => {
-    if (!openaiApiKey.trim()) {
-      toast("Enter an API key first", "warning");
-      return;
-    }
-    setTestingOpenAI(true);
-    const res = await testAiKey("openai", openaiApiKey, { baseUrl: openaiBaseUrl, model: openaiModel });
-    setTestingOpenAI(false);
-    toast(res.message, res.ok ? "success" : "error");
-  };
-
   const currentAi = AI_PROVIDER_OPTIONS.find((p) => p.id === aiProvider) ?? AI_PROVIDER_OPTIONS[0];
   const CurrentAiIcon = currentAi.icon;
 
@@ -1016,19 +935,19 @@ function AIPane() {
         <Row
           icon={Sparkles}
           title="AI Home recommendations"
-          note="Curate a personalized Home shelf using your listening signals and configured AI provider"
+          note="Use GAAN's managed AI pool to curate Home recommendations when available"
           toggle={{ checked: aiHomeRecs, onChange: setAiHomeRecs }}
         />
         <Row
           icon={Sparkles}
           title="AI Enhanced Queue & Shuffle"
-          note="Uses your configured AI providers to arrange upcoming songs into harmonic vibe flow and suggest fresh discoveries"
+          note="Use the managed AI pool to arrange upcoming songs and suggest discoveries when available"
           toggle={{ checked: aiSmartShuffle, onChange: setAiSmartShuffle }}
         />
         <Row
           icon={SlidersHorizontal}
           title="Active AI Provider"
-          note="Choose which AI provider to prioritize, or let Auto Cascade try configured providers and free models"
+          note="Set a provider preference for the managed pool"
           control={
             <Pick>
               <span className="flex items-center gap-2">
@@ -1040,6 +959,9 @@ function AIPane() {
           onPointerDown={keepMenu}
           onClick={(row) => toggleMenuAt(row, aiProviderMenuItems)}
         />
+        <p className="px-4 pb-4 text-[12px] text-ink-hi/55">
+          Provider keys are no longer stored on this device. AI recommendations use non-AI fallbacks until the server-side pool is available.
+        </p>
       </Group>
 
       <Group title="NVIDIA NIM" note="NVIDIA-hosted open models with automatic free-model fallback.">
@@ -1048,15 +970,6 @@ function AIPane() {
             className="h-8 px-3 rounded-lg bg-ink-hi/[0.06] border border-ink-hi/10 text-[13px] text-ink-hi">
             {[...new Set([nvidiaModel, ...NVIDIA_FREE_MODELS])].map((model) => <option key={model} value={model}>{model}</option>)}
           </select>
-        </Row>
-        <Row icon={Cpu} title="NVIDIA API Key" note="Get a key from NVIDIA NIM">
-          <div className="flex items-center gap-2">
-            <input type="password" value={nvidiaApiKey} onChange={(e) => setNvidiaApiKey(e.target.value)}
-              placeholder="nvapi-…" className="h-8 px-3 rounded-lg bg-ink-hi/[0.06] border border-ink-hi/10 text-[13px] text-ink-hi w-44 sm:w-56" />
-            <Button disabled={testingNvidia || !nvidiaApiKey} onClick={() => void testNvidia()}>
-              {testingNvidia ? "Testing…" : "Test Key"}
-            </Button>
-          </div>
         </Row>
       </Group>
 
@@ -1067,81 +980,6 @@ function AIPane() {
             {[...new Set([openrouterModel, ...OPENROUTER_FREE_MODELS])].map((model) => <option key={model} value={model}>{model}</option>)}
           </select>
         </Row>
-        <Row icon={Globe} title="OpenRouter API Key" note="Get a key from OpenRouter">
-          <div className="flex items-center gap-2">
-            <input type="password" value={openrouterApiKey} onChange={(e) => setOpenrouterApiKey(e.target.value)}
-              placeholder="sk-or-…" className="h-8 px-3 rounded-lg bg-ink-hi/[0.06] border border-ink-hi/10 text-[13px] text-ink-hi w-44 sm:w-56" />
-            <Button disabled={testingOpenrouter || !openrouterApiKey} onClick={() => void testOpenrouter()}>
-              {testingOpenrouter ? "Testing…" : "Test Key"}
-            </Button>
-          </div>
-        </Row>
-      </Group>
-
-      <Group title="Groq (Ultra-Fast LPU)" note="Groq provides sub-second inference using LPU accelerators for instant queue shuffles.">
-        <Row
-          icon={Zap}
-          title="Groq API Key"
-          note="Model: openai/gpt-oss-120b & qwen/qwen3.8-27b"
-          control={
-            <div className="flex items-center gap-2">
-              <input
-                type="password"
-                value={groqApiKey}
-                onChange={(e) => setGroqApiKey(e.target.value)}
-                placeholder="gsk_…"
-                className="h-8 px-3 rounded-lg bg-ink-hi/[0.06] border border-ink-hi/10 text-[13px] text-ink-hi placeholder:text-ink-hi/30 focus:outline-none focus:border-ink-hi/30 w-44 sm:w-56"
-              />
-              <Button disabled={testingGroq || !groqApiKey} onClick={() => void testGroq()}>
-                {testingGroq ? "Testing…" : "Test Key"}
-              </Button>
-            </div>
-          }
-        />
-      </Group>
-
-      <Group title="Google Gemini API" note="High-quality contextual music analysis using Google's Gemini 2.5 Flash model.">
-        <Row
-          icon={Cpu}
-          title="Gemini API Key"
-          note="Powers Smart Shuffle, vibe analysis, and playlist recommendations"
-          control={
-            <div className="flex items-center gap-2">
-              <input
-                type="password"
-                value={geminiApiKey}
-                onChange={(e) => setGeminiApiKey(e.target.value)}
-                placeholder="AQ.Ab… / AIzaSy…"
-                className="h-8 px-3 rounded-lg bg-ink-hi/[0.06] border border-ink-hi/10 text-[13px] text-ink-hi placeholder:text-ink-hi/30 focus:outline-none focus:border-ink-hi/30 w-44 sm:w-56"
-              />
-              <Button disabled={testingGemini || !geminiApiKey} onClick={() => void testGemini()}>
-                {testingGemini ? "Testing…" : "Test Key"}
-              </Button>
-            </div>
-          }
-        />
-      </Group>
-
-      <Group title="Cohere API" note="Cohere Command-R series models for nuanced natural-language song understanding.">
-        <Row
-          icon={Bot}
-          title="Cohere API Key"
-          note="Model: command-r7b-12-2024"
-          control={
-            <div className="flex items-center gap-2">
-              <input
-                type="password"
-                value={cohereApiKey}
-                onChange={(e) => setCohereApiKey(e.target.value)}
-                placeholder="cohere_…"
-                className="h-8 px-3 rounded-lg bg-ink-hi/[0.06] border border-ink-hi/10 text-[13px] text-ink-hi placeholder:text-ink-hi/30 focus:outline-none focus:border-ink-hi/30 w-44 sm:w-56"
-              />
-              <Button disabled={testingCohere || !cohereApiKey} onClick={() => void testCohere()}>
-                {testingCohere ? "Testing…" : "Test Key"}
-              </Button>
-            </div>
-          }
-        />
       </Group>
 
       <Group title="Custom OpenAI / xingchiapi Gateway" note="OpenAI-compatible gateway supporting custom base URLs, proxy endpoints, and models.">
@@ -1171,25 +1009,6 @@ function AIPane() {
               placeholder="gpt-6.1-sol"
               className="h-8 px-3 rounded-lg bg-ink-hi/[0.06] border border-ink-hi/10 text-[13px] text-ink-hi placeholder:text-ink-hi/30 focus:outline-none focus:border-ink-hi/30 w-44 sm:w-56"
             />
-          }
-        />
-        <Row
-          icon={Bot}
-          title="API Key"
-          note="Bearer token for your custom endpoint"
-          control={
-            <div className="flex items-center gap-2">
-              <input
-                type="password"
-                value={openaiApiKey}
-                onChange={(e) => setOpenaiApiKey(e.target.value)}
-                placeholder="sk-…"
-                className="h-8 px-3 rounded-lg bg-ink-hi/[0.06] border border-ink-hi/10 text-[13px] text-ink-hi placeholder:text-ink-hi/30 focus:outline-none focus:border-ink-hi/30 w-44 sm:w-56"
-              />
-              <Button disabled={testingOpenAI || !openaiApiKey} onClick={() => void testOpenAI()}>
-                {testingOpenAI ? "Testing…" : "Test Key"}
-              </Button>
-            </div>
           }
         />
       </Group>

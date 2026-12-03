@@ -98,6 +98,7 @@ test("cloud validation strips scheme-unsafe thumbs and device-owned settings key
   const outfile = await bundle("../electron/cloud-payload.ts", {
     config: "export const SYNCED_STORES = ['library','settings','player','recent-searches'];",
     "sync-merge": `export const DEVICE_SETTINGS_FIELDS = ${JSON.stringify(DEVICE_SETTINGS_FIELDS)};`,
+    "settingsPrivacy": `export const LEGACY_AI_KEY_FIELDS = ${JSON.stringify(["geminiApiKey", "groqApiKey", "nvidiaApiKey", "openrouterApiKey", "cohereApiKey", "openaiApiKey"])};`,
   }, []);
   const { validateCloudPayload } = require(outfile);
   const payload = {

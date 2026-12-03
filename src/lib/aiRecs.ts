@@ -13,14 +13,8 @@
 
 import {
   useSettings,
-  ENV_GEMINI_KEY,
-  ENV_NVIDIA_KEY,
   ENV_NVIDIA_MODEL,
-  ENV_OPENROUTER_KEY,
   ENV_OPENROUTER_MODEL,
-  ENV_GROQ_KEY,
-  ENV_COHERE_KEY,
-  ENV_OPENAI_KEY,
   ENV_OPENAI_BASE,
   ENV_OPENAI_MODEL,
 } from "../stores/settings";
@@ -90,9 +84,8 @@ export function extractJsonPayload(text: string): unknown {
 
 export function hasConfiguredAiProvider(): boolean {
   const s = useSettings.getState();
-  return !!(s.geminiApiKey || ENV_GEMINI_KEY || s.nvidiaApiKey || ENV_NVIDIA_KEY ||
-    s.openrouterApiKey || ENV_OPENROUTER_KEY || s.groqApiKey || ENV_GROQ_KEY ||
-    s.cohereApiKey || ENV_COHERE_KEY || s.openaiApiKey || ENV_OPENAI_KEY);
+  return !!(s.geminiApiKey || s.nvidiaApiKey || s.openrouterApiKey ||
+    s.groqApiKey || s.cohereApiKey || s.openaiApiKey);
 }
 
 /** Test an AI key to give instant feedback in Settings */
@@ -115,12 +108,12 @@ export async function testAiKey(
 
 function providerKey(provider: SupportedAiProvider, s = useSettings.getState()): string {
   const keys: Record<SupportedAiProvider, string> = {
-    gemini: s.geminiApiKey || ENV_GEMINI_KEY,
-    nvidia: s.nvidiaApiKey || ENV_NVIDIA_KEY,
-    openrouter: s.openrouterApiKey || ENV_OPENROUTER_KEY,
-    groq: s.groqApiKey || ENV_GROQ_KEY,
-    cohere: s.cohereApiKey || ENV_COHERE_KEY,
-    openai: s.openaiApiKey || ENV_OPENAI_KEY,
+    gemini: s.geminiApiKey,
+    nvidia: s.nvidiaApiKey,
+    openrouter: s.openrouterApiKey,
+    groq: s.groqApiKey,
+    cohere: s.cohereApiKey,
+    openai: s.openaiApiKey,
   };
   return keys[provider].trim();
 }

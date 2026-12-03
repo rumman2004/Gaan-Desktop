@@ -15,6 +15,7 @@
 
 import { readDeletionSync, joinDeletionSync, compactDeletionSync, mergeDeletionRecords,
   membershipSurvives, searchKey, deletionKey } from "../src/lib/deletion-sync";
+import { stripLegacyAiKeyFields } from "../src/lib/settingsPrivacy";
 
 type Envelope = { state?: Record<string, unknown>; version?: number } | null | unknown;
 
@@ -185,7 +186,7 @@ export function mergeRecentSearches(localPayload: Envelope, remotePayload: Envel
 export const DEVICE_SETTINGS_FIELDS = ["downloadDir", "localMusicFolder", "audioSinkId", "lyricsOffset", "closeToTray"] as const;
 
 export function stripDeviceSettings(payload: Envelope): { state: Record<string, unknown>; version: number } {
-  const state = stateOf(payload);
+  const state = stripLegacyAiKeyFields(stateOf(payload));
   const clean = { ...state };
   for (const f of DEVICE_SETTINGS_FIELDS) delete clean[f];
   return envelope(clean, Number((payload as any)?.version) || 0);

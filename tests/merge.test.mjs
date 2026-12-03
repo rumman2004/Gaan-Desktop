@@ -116,6 +116,17 @@ test("stripDeviceSettings removes machine paths before upload", () => {
   assert.equal(clean.state.autoplay, true);
 });
 
+test("settings sync excludes every legacy AI credential and preserves other settings", () => {
+  const keys = ["geminiApiKey", "groqApiKey", "nvidiaApiKey", "openrouterApiKey", "cohereApiKey", "openaiApiKey"];
+  const state = Object.fromEntries([...keys.map((key) => [key, "test-secret"]), ["theme", "dark"], ["aiHomeRecs", true]]);
+  const clean = stripDeviceSettings(env(state));
+  for (const key of keys) assert.equal(Object.hasOwn(clean.state, key), false, `${key} must not sync`);
+  assert.equal(clean.state.theme, "dark");
+  assert.equal(clean.state.aiHomeRecs, true);
+  const merged = mergeSettings(env({}), env(state), {});
+  for (const key of keys) assert.equal(Object.hasOwn(merged.state, key), false, `${key} must not be pulled`);
+});
+
 test("the chosen output device stays on this machine", () => {
   const clean = stripDeviceSettings(env({ audioSinkId: "usb-dac-123", autoplay: true }));
   assert.equal(clean.state.audioSinkId, undefined, "never uploaded");
