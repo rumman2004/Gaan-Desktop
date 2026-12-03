@@ -2,16 +2,14 @@
 
 ## Current boundary
 
-Phase 1 audit and design completed, 2026-11-30. Phase 2 backend implementation
-is complete locally and committed. Phase 3 desktop integration is implemented
-locally and committed (accepted d586dcb). The user reports enabling pg_cron and
-running migrations 0006 then 0007 in SQL Editor; this has not been independently
-verified. Phase 4 offline verification is complete, 2026-12-01; live verification
-is explicitly deferred because test accounts are not available. No live backend
-requests or Electron sessions were run. The mobile project remains read-only and
-unchanged. Phase 5 provisional handoff is complete locally, including the source
-bundle and self-contained mobile prompt; the contract remains provisional until
-the live runbook passes.
+For account playback, Phases 1-5 below record the historical implementation
+and verification state. The user reports enabling pg_cron and running
+migrations 0006 then 0007 in SQL Editor; this has not been independently
+verified. No live backend requests or Electron sessions were run. The AI pool
+work documented later has since modified both client worktrees and removed
+tracked Mobile Gradle caches from the index. The operator later reports
+applying migration 0008 to a test Supabase project and receiving zero legacy-key
+counts; no production migration or deployment is reported.
 
 ## Phases
 
@@ -218,6 +216,48 @@ the live runbook passes.
 - Mobile repository remains unchanged. No live backend calls, no live Electron
   launch or account data operations occurred.
 
+## AI key privacy and provider-pool Phase 2 (2026-12-03)
+
+- Added the exact legacy key field audit and count-only `user_data.payload.state`
+  verification query to `AI_POOL_DESIGN.md`. The required response is to rotate
+  every key previously saved in either app; no legacy key is to be seeded into
+  the new pool. `AI_POOL_RUNBOOK.md` documents the backup-before-scrub step,
+  rotation notice, and no-live-backend boundary.
+- Desktop and Mobile settings uploads, cloud merges, local persistence,
+  settings backups, and Settings UI were updated to exclude/delete the six
+  fields. Store persistence versions were bumped so the local cleanup migration
+  runs for existing installs. Build/env key injection was removed. Focused
+  client tests prove settings uploads omit the fields and preserve unrelated
+  values.
+- Added `supabase/migrations/0008-ai-provider-pool.sql`. It idempotently
+  scrubs only the six named fields from settings state, installs a write trigger
+  against old clients, creates private catalog/Vault references, admin and
+  per-user quota support, weighted provider selection, and canonical track-tag
+  and budget-aware leased queue tables/functions. Pool starts disabled; no
+  provider endpoint, model, or quota estimate is seeded pending official-source
+  verification. Playback SQL/contracts were not changed.
+- Added `tests/ai-pool-sql.test.mjs` using PGlite for scrub preservation and
+  re-application, legacy-write filtering, RLS/grants, quota reservations,
+  Vault-only provider credentials, reviewed catalog enforcement, pool picks,
+  queue idempotence, token budgets, and lease reclaim.
+- Verified the Mobile `HEAD` and index contain no Android `.gradle` cache
+  paths; the local cache remains ignored by `.gitignore`.
+  The Mobile repository still has no remote; no remote or push was added.
+- The operator reports applying 0008 to a test Supabase project; the subsequent
+  count-only query returned zero for every field. The agent did not connect to
+  or independently verify that project. No production migration/deployment,
+  provider-key operation, or commit was performed. Provider docs/catalog
+  verification, Edge Functions, client-to-Edge routing, and production
+  verification remain before the pool can be enabled.
+- Final offline checks: Desktop and Mobile `npm run typecheck` passed; Mobile
+  privacy Jest tests passed 2/2; Mobile lint exited 0 with 82 existing warnings
+  and no errors. Focused Desktop merge/security regressions passed 27/27 and
+  the AI pool SQL suite passed 5/5. Final full Desktop `npm test` completed
+  865 tests: 859 passed, 6 failed in the existing Intro markup/animation tests
+  (5) and IPC hostile-input test (1). One additional timer-scheduling test
+  failed in an earlier run but passed on rerun. There is no Desktop lint
+  script/configuration.
+
 ### Final quick-switch verification (2026-12-01 UTC)
 
 - Removed the desktop filter's exception that retained an offline remote owner.
@@ -287,47 +327,50 @@ desktop integration, deployment or handoff as complete.
 
 ### Current boundary
 
-Phase 1 local audit/design is complete in `AI_POOL_DESIGN.md`. No AI-pool code,
-migrations, live Supabase calls, deployments, or secret reads have been made.
-The next additive migration is `0008-ai-provider-pool.sql`; migrations 0001-0007
-and the playback-sync contract are outside scope.
+Phase 1 audit/design is committed as `7f60fcf`. Migration 0008, its offline
+PGlite tests, and Desktop/Mobile legacy-key privacy changes now exist in the
+worktrees. The operator reports applying 0008 to a test Supabase project and
+receiving zero counts for all six legacy-key fields. This was not independently
+verified; no production migration or deployment is reported. The AI pool stays
+disabled and no provider catalog rows are seeded.
 
 ### Phase status
 
 | Phase | Status | Deliverable |
 | --- | --- | --- |
 | 1. Audit | Complete | `AI_POOL_DESIGN.md`; desktop and mobile client/backend surface audit. |
-| 2. Database | Pending | Additive 0008 migration, Vault-backed key rows, quota functions, SQL tests. |
-| 3. Edge Functions | Pending | Shared provider pool/adapters and guarded feature/admin functions. |
-| 4. Desktop | Pending | Edge-only client and admin Settings UI. |
-| 5. Verification | Pending | Offline verification, deploy/runbook docs; no live deployment. |
-| 6. Mobile | Pending | Port client/admin UI after desktop work; preserve playback contract. |
+| 2. Database | Implemented locally; test application operator-reported | Additive 0008, legacy-key scrub/trigger, private pool schema and SQL tests. |
+| 3. Edge Functions | Not started | Provider adapters, adaptive reporting and feature functions. |
+| 4. Desktop | Privacy changes local; pool client not started | Sync/persistence exclusions and key-input removal exist; direct-provider removal and pool client remain. |
+| 5. Verification | Partial offline only | PGlite and client privacy tests recorded; no live verification. |
+| 6. Mobile | Privacy changes local; pool client not started | Sync/persistence exclusions and key-input removal exist; direct-provider removal and pool client remain. |
 
-### Phase 1 evidence and blockers
+### Current evidence and blockers
 
-- Desktop migration history ends at 0007; no local AI provider pool, `play_events`,
-  `track_tags`, or recommendation Edge Functions were found.
-- Desktop and mobile currently call providers directly, persist provider keys in
-  settings, and build prompts from history/listening signals. The new design
-  replaces that path with authenticated Edge Functions and metadata-only
-  provider requests.
-- Both clients' settings sync upload strips only device-owned settings before
-  upserting to `user_data`; saved AI keys may therefore already have been synced.
-  No live rows were inspected. Migration 0008 must scrub legacy key fields, and
-  the owner should treat synced credentials as potentially exposed and rotate
-  them after migration.
-- Mobile project selected for later implementation:
-  `D:\Rumman Ahmed\Projects\depolyed\Gaan IOS`. It has pre-existing modified
-  Gradle cache/lock files and no Git origin. Preserve these files and do not
-  claim mobile work is committed or pushed.
-- Provider rate/model research against official docs remains for Phase 2; no
-  provider limits have been guessed in the design.
+- Desktop migration 0008 defines `ai_providers`, quota, Vault-reference, tag
+  and queue support. It seeds no provider endpoints, models, or rate values.
+- Both clients now filter the six legacy keys from local persistence, cloud
+  uploads/merges, and settings backups; Settings no longer accepts provider
+  keys. These client changes are uncommitted. Tests are recorded in the
+  preceding AI key privacy section.
+- Direct-provider HTTP code and history-bearing Home curator prompts still
+  exist. Remove those in Phase 0 before sending recommendation data through any
+  provider. The compact taste-profile contract is not yet implemented.
+- `RECS_DESIGN.md` does not yet exist. Current recommendation behavior is
+  implemented under Desktop `src/lib/recs/` and Mobile
+  `Gaan IOS/src/services/recs/`; the dedicated design document is scheduled
+  before Phase 2 coding.
+- The selected Mobile worktree has no Git remote. Its `.gradle` cache is
+  ignored and no cache paths are tracked; privacy changes remain uncommitted.
+- Official provider model/free-tier and rate-limit verification remains
+  outstanding. No live backend access was made by the agent.
 
 ### Exact next steps
 
-1. Implement only additive database objects in migration 0008. Include safe
-   cleanup of legacy AI credentials from `user_data` settings payloads.
-2. Add offline SQL tests for deny-all RLS, function grants/search paths, Vault
-   secret references, selection reservations, adaptive limits, cooldowns,
-   daily reset, user caps and key deletion. Do not contact a live project.
-3. Commit the completed database phase before beginning Edge Functions.
+1. Commit the existing Desktop and Mobile privacy changes, migration/tests, and
+   corrected docs in separate commits; do not add a Mobile remote.
+2. Remove direct provider calls/key fields from both clients and change Home
+   curator prompts to the approved compact profile; preserve deterministic
+   fallbacks.
+3. Ask the owner to choose the `aiHomeRecs` default and review the embedded
+   Google PO-token API key before proceeding to Phase 1 design confirmation.

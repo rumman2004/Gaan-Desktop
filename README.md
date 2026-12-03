@@ -186,12 +186,10 @@ To build and publish releases via GitHub Actions, add these repository secrets u
 
 - `GAAN_SUPABASE_URL` — Supabase backend endpoint
 - `GAAN_SUPABASE_KEY` — Supabase public client key
-- `GEMINI_API_KEY` — Google Gemini recommendation API
-- `GROQ_API_KEY` — Groq ultra-fast LPU inference API
-- `COHERE_API_KEY` — Cohere Command models API
-- `OPENAI_API_KEY` — OpenAI / custom gateway bearer token
-- `OPENAI_BASE_URL` — Gateway URL (e.g. `https://api.xingchiapi.com/v1`)
-- `OPENAI_MODEL` — Model name (e.g. `gpt-6.1-sol`)
+
+AI provider credentials are not build-time or client settings. Do not add
+provider keys to GitHub Actions secrets, `.env`, or app Settings. Previously
+saved keys must be revoked at their providers; see [AI_POOL_RUNBOOK.md](./AI_POOL_RUNBOOK.md).
 
 ---
 
