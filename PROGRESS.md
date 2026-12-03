@@ -341,36 +341,102 @@ disabled and no provider catalog rows are seeded.
 | 1. Audit | Complete | `AI_POOL_DESIGN.md`; desktop and mobile client/backend surface audit. |
 | 2. Database | Implemented locally; test application operator-reported | Additive 0008, legacy-key scrub/trigger, private pool schema and SQL tests. |
 | 3. Edge Functions | Not started | Provider adapters, adaptive reporting and feature functions. |
-| 4. Desktop | Privacy changes local; pool client not started | Sync/persistence exclusions and key-input removal exist; direct-provider removal and pool client remain. |
+| 4. Desktop | Phase 0 privacy implemented locally; shared-pool client not started | Sync/persistence exclusions, removal of provider credentials and selector/model settings, disabled direct AI requests, compact Home profile, and deterministic fallbacks. |
 | 5. Verification | Partial offline only | PGlite and client privacy tests recorded; no live verification. |
-| 6. Mobile | Privacy changes local; pool client not started | Sync/persistence exclusions and key-input removal exist; direct-provider removal and pool client remain. |
+| 6. Mobile | Phase 0 privacy implemented locally; shared-pool client not started | Sync/persistence exclusions, removal of provider credentials and selector/model settings, disabled direct AI requests, compact Home profile, and deterministic fallbacks. |
 
 ### Current evidence and blockers
 
 - Desktop migration 0008 defines `ai_providers`, quota, Vault-reference, tag
   and queue support. It seeds no provider endpoints, models, or rate values.
-- Both clients now filter the six legacy keys from local persistence, cloud
-  uploads/merges, and settings backups; Settings no longer accepts provider
-  keys. These client changes are uncommitted. Tests are recorded in the
-  preceding AI key privacy section.
-- Direct-provider HTTP code and history-bearing Home curator prompts still
-  exist. Remove those in Phase 0 before sending recommendation data through any
-  provider. The compact taste-profile contract is not yet implemented.
+- Both clients filter legacy keys and obsolete provider preferences from local
+  persistence, cloud uploads/merges, and settings backups. Settings no longer
+  exposes provider credentials, selection, or model/base-URL controls.
+- Direct provider requests are removed. AI requests now return unavailable
+  until the authenticated shared-pool Edge Function client is implemented.
+  Local iTunes/YouTube Music Radio and artist-variety queue fallbacks remain.
+- Home curator input is compact (at most 12 artist affinities, up to 8 genres,
+  coarse strengths/time, optional language); current genre summaries are empty.
+  Raw history, likes, track IDs, hidden IDs, exact counts, and identity are not
+  sent. A test covers this shape and both clients' no-provider behavior.
 - `RECS_DESIGN.md` does not yet exist. Current recommendation behavior is
   implemented under Desktop `src/lib/recs/` and Mobile
   `Gaan IOS/src/services/recs/`; the dedicated design document is scheduled
   before Phase 2 coding.
-- The selected Mobile worktree has no Git remote. Its `.gradle` cache is
-  ignored and no cache paths are tracked; privacy changes remain uncommitted.
+- The selected Mobile branch `wip/native-fencing` is pushed to the private
+  `rumman2004/Gaan-Rebuild` repository and matches its remote. No `.gradle`
+  cache paths are tracked.
+- The PO-token key was hardcoded in versioned Desktop and Mobile source and is
+  sent to YouTube's `att/get` and `GenerateIT` endpoints. The owner reports
+  rotating it and testing a supported restriction; this was not independently
+  verified. The current source now reads `GAAN_YOUTUBE_API_KEY` from build
+  configuration. The value remains extractable from packaged clients, so the
+  restriction is required; no key value was recorded or used. See
+  `AI_POOL_RUNBOOK.md`.
 - Official provider model/free-tier and rate-limit verification remains
   outstanding. No live backend access was made by the agent.
 
 ### Exact next steps
 
-1. Commit the existing Desktop and Mobile privacy changes, migration/tests, and
-   corrected docs in separate commits; do not add a Mobile remote.
-2. Remove direct provider calls/key fields from both clients and change Home
-   curator prompts to the approved compact profile; preserve deterministic
-   fallbacks.
-3. Ask the owner to choose the `aiHomeRecs` default and review the embedded
-   Google PO-token API key before proceeding to Phase 1 design confirmation.
+1. The owner chose to keep `aiHomeRecs` enabled by default, with a clear
+   disclosure before any taste data is sent. The UI/service gate is not yet
+   implemented; add it before connecting the shared AI service.
+2. Set `GAAN_YOUTUBE_API_KEY` as the Desktop repository secret and local/Mobile
+   build environment; do not put its value in source or chat. If the restriction
+   does not work for YouTube's internal endpoints, pause or move PO-token
+   requests behind a controlled service.
+3. Finish the pool-aware recommendation design and its missing `RECS_DESIGN.md`
+   before starting Phase 2 implementation. Edge Functions and pool client are
+   still not started.
+
+### Phase 0 follow-up (2026-12-03)
+
+- Desktop commits: `fc69e06` (client privacy), `342e158` (0008 and SQL tests),
+  `ec6dc4f` (pool docs). Desktop remains local on `main`.
+- Mobile commit `048dd86` is included in the pushed private repository; the
+  current local branch is `wip/native-fencing` at `4facb2e`.
+- Latest Desktop validation: `npm run typecheck` passed; `npm test` ran 867
+  tests (861 passed, 6 failed). The six failures are the existing five Intro
+  tests and one IPC hostile-input test; the obsolete provider-controls Settings
+  test was updated and now passes. Focused Settings/security tests passed 20/20.
+- Latest Mobile validation: `npm run typecheck` passed; focused Jest tests
+  passed 6/6; `npm run lint` passed with 82 warnings and 0 errors (same
+  82-warning baseline). Desktop has no lint script/config.
+- No production build was run. Desktop release builds now require the
+  `GAAN_YOUTUBE_API_KEY` Actions secret; Mobile builds need the same variable in
+  the Expo build environment. The value was not provided to or read by the
+  agent.
+- No live backend calls, migrations, or Edge Function deployments were
+  performed. The owner reports rotating/restricting/testing the PO-token key;
+  the replacement value was not provided to or used by the agent.
+- `aiHomeRecs` still defaults to `true`; the owner chose to keep it enabled
+  with clear disclosure before sending data. The disclosure gate has not yet
+  been implemented. No AI service request can be sent in this build.
+
+### Playback fixes and publication checks (2026-12-04)
+
+- Fixed action-specific playback queue response validation and compatibility
+  with idle devices returning a null active flag. Migration 0009 prepares the
+  server-side boolean correction; it has not been applied to the live project.
+- Serialized control application and acknowledgement, reconciled superseded
+  states, bounded heartbeat requests and retries, and restored offline device
+  registration without automatically taking playback ownership.
+- Kept the local audio clock authoritative during routine sync, preserved
+  explicit remote seeks, interpolated remote progress, and applied volume
+  changes immediately while coalescing queued server writes. Portable playback
+  core and type copies match the desktop sources.
+- Verified the PO-token configuration using `GAAN_YOUTUBE_API_KEY` from the
+  build environment. Publication uses that tested configuration; the owner's
+  hardcoded local edit is retained only as an uncommitted working-tree change.
+  Both GitHub workflows have the required secret names configured and are
+  already active.
+- Manual installer workflow runs without a tag produce artifacts only; version
+  tag runs retain release publication. No new release tag has been created.
+- Validation: `npm run build` and release-mode `node scripts/build-main.mjs`
+  passed. All 87 tests selected for changed areas passed. Final `npm test`:
+  877/883 passed, with five Intro failures and one IPC hostile-input failure.
+  The same six failures reproduced in an isolated checkout of `ec6dc4f`;
+  those unrelated files were not changed.
+- Live signed-in desktop/mobile audio and UI were not manually verified.
+  Provider-backed AI recommendations remain unavailable; local/free fallbacks
+  continue, and no provider credentials are shipped in client settings.

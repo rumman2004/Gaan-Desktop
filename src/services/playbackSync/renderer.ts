@@ -16,6 +16,9 @@ let startTask: Promise<void> | null = null;
 let generation = 0;
 let routingInstalled = false;
 let publishTimer: ReturnType<typeof setTimeout> | null = null;
+let intentTask: Promise<void> = Promise.resolve();
+let pendingVolume: PlaybackIntent | null = null;
+let volumeDrainQueued = false;
 const receiptListeners = new Set<(receipt: PlaybackCommandReceipt) => void>();
 
 export function onPlaybackReceipt(listener: (receipt: PlaybackCommandReceipt) => void): () => void {
@@ -63,7 +66,7 @@ function waitForAudio(): Promise<void> {
   });
 }
 
-async function applyState(_state: PlaybackState, audible: boolean, desired: PlaybackSnapshot): Promise<void | false> {
+async function applyState(_state: PlaybackState, audible: boolean, desired: PlaybackSnapshot, forceSeek = false): Promise<void | false> {
   if (inRoom()) {
     setPlaybackAudioAllowed(audible);
     if (!audible) await silenceAudio();
@@ -74,14 +77,16 @@ async function applyState(_state: PlaybackState, audible: boolean, desired: Play
   const current = usePlayer.getState();
   if (audible && !wasAudible && current.playing) withPlaybackInternal(() => usePlayer.setState({ playing: false }));
   const sameTrack = current.queue[current.index]?.id === desired.queue[desired.index]?.id && current.index === desired.index;
+  const followAudioClock = wasAudible && audible && sameTrack && current.playing && desired.playing && !forceSeek;
   withPlaybackInternal(() => usePlayer.setState({
-    queue: desired.queue, index: desired.index, playing: desired.playing, position: desired.positionMs / 1000,
+    queue: desired.queue, index: desired.index, playing: desired.playing,
+    position: followAudioClock ? current.position : desired.positionMs / 1000,
     volume: desired.volume, muted: desired.muted, shuffle: desired.shuffle, repeat: desired.repeat,
     autoplayCount: desired.autoplayCount ?? 0, unshuffled: desired.unshuffled ?? null, playingFrom: desired.playingFrom ?? null,
     awaitingAutoplay: false, error: null, blendInto: null,
     buffering: audible ? current.buffering : false,
     duration: desired.queue[desired.index]?.duration ?? 0,
-    seekNonce: current.seekNonce + (!sameTrack || Math.abs(current.position * 1000 - desired.positionMs) > 1200 ? 1 : 0),
+    seekNonce: current.seekNonce + (!sameTrack || forceSeek || (!followAudioClock && Math.abs(current.position * 1000 - desired.positionMs) > 1200) ? 1 : 0),
   }));
   if (audible) {
     if (useSettings.getState().playbackSpeed !== desired.playbackRate) useSettings.setState({ playbackSpeed: desired.playbackRate });
@@ -99,7 +104,10 @@ function adapter(): PlaybackAudioAdapter {
 }
 
 function showError(error: unknown): void {
-  useUI.getState().toast(playbackError(error).replace(/^PLAYBACK_/, "").replaceAll("_", " "), "error");
+  console.warn("[GAAN] playback control failed:", error);
+  const ui = useUI.getState();
+  const message = playbackError(error).replace(/^PLAYBACK_/, "").replaceAll("_", " ");
+  if (!ui.toasts.some((toast) => toast.kind === "error" && toast.message === message)) ui.toast(message, "error");
 }
 
 function applyIntent(intent: PlaybackIntent): void {
@@ -153,6 +161,41 @@ async function send(intent: PlaybackIntent): Promise<void> {
   await activeService.command(intent.type, values);
 }
 
+function drainVolumes(): void {
+  if (volumeDrainQueued || !pendingVolume) return;
+  volumeDrainQueued = true;
+  const run = generation;
+  intentTask = intentTask.then(async () => {
+    while (run === generation && pendingVolume) {
+      const latest = pendingVolume;
+      pendingVolume = null;
+      await send(latest);
+    }
+  }).catch(showError).finally(() => {
+    volumeDrainQueued = false;
+    if (run === generation && pendingVolume) drainVolumes();
+  });
+}
+
+function enqueueIntent(intent: PlaybackIntent): void {
+  if (intent.type === "volume") {
+    withPlaybackInternal(() => usePlayer.getState().setVolume(intent.value));
+    pendingVolume = intent;
+    drainVolumes();
+    return;
+  }
+  const run = generation;
+  intentTask = intentTask.then(async () => {
+    if (run !== generation) return;
+    if (pendingVolume) {
+      const latest = pendingVolume;
+      pendingVolume = null;
+      await send(latest);
+    }
+    await send(intent);
+  }).catch(showError);
+}
+
 export function installPlayerRouting(): void {
   if (routingInstalled) return;
   routingInstalled = true;
@@ -193,7 +236,7 @@ export function getPlaybackService(): PlaybackSyncService | null { return servic
 
 function route(intent: PlaybackIntent): boolean {
   if (!service || inRoom() || usePlayback.getState().phase !== "connected") return false;
-  void send(intent).catch(showError);
+  enqueueIntent(intent);
   return true;
 }
 
@@ -227,7 +270,7 @@ export function startPlaybackSync(): Promise<void> {
   const previous = service;
   service = next;
   next.subscribe((state: PlaybackLocalState) => { if (service === next) usePlayback.setState(state); });
-  setPlaybackIntentHandler((intent) => { void send(intent).catch(showError); });
+  setPlaybackIntentHandler(enqueueIntent);
   startTask = (previous ? previous.stop() : Promise.resolve()).then(() => bridge.playbackIdentity()).then((identity) => {
     if (run !== generation) return;
     const deviceName = bridge.platform === "win32" ? "Windows PC" : bridge.platform === "darwin" ? "Mac" :
@@ -246,6 +289,9 @@ export function startPlaybackSync(): Promise<void> {
 export async function stopPlaybackSync(allowGuest = false): Promise<void> {
   generation += 1;
   startTask = null;
+  intentTask = Promise.resolve();
+  pendingVolume = null;
+  volumeDrainQueued = false;
   setPlaybackIntentHandler(null);
   if (publishTimer) clearTimeout(publishTimer);
   const previous = service;

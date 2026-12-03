@@ -326,16 +326,23 @@ export function PlayerBar() {
   const toggleMiniPlayer = (): void => void window.GAAN?.pipToggle();
 
   const activeDevice = connect.activeDevice;
+  const remoteClock = useRef<{ state: NonNullable<typeof playback.state>; receivedAt: number } | null>(null);
+  if (playback.state && remoteClock.current?.state !== playback.state) {
+    remoteClock.current = { state: playback.state, receivedAt: Date.now() };
+  }
 
   useEffect(() => {
     if (session.mode !== "account" || !playback.state?.playing || activeDevice?.deviceId === playback.deviceId) return;
     const timer = window.setInterval(() => {
-      const state = usePlayback.getState().state;
-      if (!state?.playing) return;
-      usePlayer.setState({ position: positionAt(state, Date.now(), (state.track?.duration || 86400) * 1000) / 1000 });
-    }, 500);
+      const clock = remoteClock.current;
+      if (!clock) return;
+      const { state } = clock;
+      if (!state.playing) return;
+      const estimatedServerNow = state.serverMs + Date.now() - clock.receivedAt;
+      usePlayer.setState({ position: positionAt(state, estimatedServerNow, (state.track?.duration || 86400) * 1000) / 1000 });
+    }, 250);
     return () => window.clearInterval(timer);
-  }, [session.mode, playback.deviceId, playback.state?.activeDeviceId, playback.state?.activeInstanceId, playback.state?.anchorMs, playback.state?.playing, activeDevice?.deviceId]);
+  }, [session.mode, playback.deviceId, playback.state?.activeDeviceId, playback.state?.activeInstanceId, playback.state?.playing, activeDevice?.deviceId]);
 
   const VolIcon = muted || volume === 0 ? SpVolumeOff : SpVolumeHigh;
 

@@ -39,7 +39,12 @@ export const useAIHomePicks = create<AIHomePicksState>()(
         set({ entries, version: get().version + 1 });
       },
     }),
-    { name: "ai-home-picks", storage: createJSONStorage(() => storage) }
+    {
+      name: "ai-home-picks",
+      storage: createJSONStorage(() => storage),
+      version: 2,
+      migrate: () => ({ entries: {}, version: 0 }),
+    }
   )
 );
 
@@ -55,8 +60,22 @@ function usable(entry: CuratedCacheEntry | undefined): entry is CuratedCacheEntr
   return !!entry && Date.now() - entry.cachedAt < CACHE_TTL_MS;
 }
 
-function formatTracks(tracks: readonly Track[]): string {
-  return tracks.slice(0, 12).map((track) => `${track.title} — ${track.artist}`).join("\n") || "None yet";
+export function compactTasteSummary(profile: { artists?: readonly { name: string }[] }): {
+  genres: string[];
+  artists: { name: string; affinity: "strong" | "medium" | "light" }[];
+} {
+  const artists = (profile.artists ?? [])
+    .slice(0, 12)
+    .map((artist) => artist.name.trim())
+    .filter(Boolean);
+  const tierSize = Math.max(1, Math.ceil(artists.length / 3));
+  return {
+    genres: [],
+    artists: artists.map((name, index) => ({
+      name,
+      affinity: index < tierSize ? "strong" : index < tierSize * 2 ? "medium" : "light",
+    })),
+  };
 }
 
 export async function curateHomePicks(
@@ -85,17 +104,12 @@ export async function curateHomePicks(
     profile.recentlyPlayed.forEach((track) => excludedIds.add(track.id));
     profile.liked.forEach((track) => excludedIds.add(track.id));
   }
-  const hour = dayPeriod(now);
-  const prompt = [
-    `Time of day: ${hour}.`,
-    `Preferred language: ${language}.`,
-    `Favorite artists (best signal first): ${profile.artists.slice(0, 12).map((artist) => artist.name).join(", ") || "No listening history yet"}.`,
-    `Recently played:\n${formatTracks(profile.recentlyPlayed)}.`,
-    `Liked tracks:\n${formatTracks(profile.liked)}.`,
-    `Tracks hidden by the listener (never suggest these IDs): ${[...hidden].join(", ") || "None"}.`,
-    `Do not repeat track IDs: ${[...excludedIds].join(", ") || "None"}.`,
-    "Suggest 8 to 12 playable songs. Return JSON only in this shape: {\"headline\":\"...\",\"subtitle\":\"...\",\"songs\":[{\"title\":\"...\",\"artist\":\"...\",\"reason\":\"...\",\"mood\":\"...\"}]}.",
-  ].join("\n\n");
+  const prompt = JSON.stringify({
+    timeOfDay: dayPeriod(now),
+    language: language === "any" ? null : language,
+    taste: compactTasteSummary(profile),
+    count: 8,
+  });
 
   const task = (async (): Promise<CuratedHomePicks | null> => {
     try {
@@ -133,6 +147,7 @@ export async function curateHomePicks(
 }
 
 export function currentHomePicks(profile: TasteProfile): CuratedHomePicks | null {
+  if (!useSettings.getState().aiHomeRecs || !hasConfiguredAiProvider()) return null;
   const language = useSettings.getState().matchLanguage || "any";
   const key = `${profile.signature}::${dayPeriod(new Date())}::${language}`;
   const entry = useAIHomePicks.getState().entries[key];

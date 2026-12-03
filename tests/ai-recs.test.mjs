@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 const bundled = build({
   stdin: {
-    contents: `export { extractJsonPayload, queryAiJson } from "./src/lib/aiRecs";
+    contents: `    export { extractJsonPayload, queryAiJson, hasConfiguredAiProvider } from "./src/lib/aiRecs";
       export { useSettings } from "./src/stores/settings";`,
     resolveDir: fileURLToPath(new URL("..", import.meta.url)),
     loader: "ts",
@@ -21,35 +21,21 @@ test("JSON extraction strips reasoning and fences, then finds embedded objects o
   assert.throws(() => extractJsonPayload("No structured response"), /valid JSON/);
 });
 
-test("NVIDIA model failures cascade to the next model and OpenRouter fallback uses its required headers", async () => {
-  const { queryAiJson, useSettings } = await bundled;
+test("client AI requests stay disabled even when stale provider keys exist in memory", async () => {
+  const { queryAiJson, hasConfiguredAiProvider, useSettings } = await bundled;
   const originalSettings = useSettings.getState();
   const originalFetch = globalThis.fetch;
-  useSettings.setState({
-    aiProvider: "nvidia", nvidiaApiKey: "nvidia-test-key", nvidiaModel: "meta/llama-3.3-70b-instruct",
-    openrouterApiKey: "openrouter-test-key", openrouterModel: "openrouter/free",
-    geminiApiKey: "", groqApiKey: "", cohereApiKey: "", openaiApiKey: "",
-  });
+  let requests = 0;
+  useSettings.setState({ geminiApiKey: "legacy-test-key", groqApiKey: "legacy-test-key" });
   try {
-    const calls = [];
-    globalThis.fetch = async (url, options) => {
-      const request = JSON.parse(options.body);
-      calls.push({ url: String(url), headers: options.headers, model: request.model });
-      if (String(url).includes("integrate.api.nvidia.com")) {
-        return new Response("rate limited", { status: 429 });
-      }
-      return new Response(JSON.stringify({ choices: [{ message: { content: '{"ok":true}' } }] }), { status: 200 });
+    globalThis.fetch = async () => {
+      requests++;
+      throw new Error("unexpected provider request");
     };
     const result = await queryAiJson("Return JSON.", "Test.");
-    assert.deepEqual(result, { ok: true });
-    assert.deepEqual(calls.map((call) => call.model), [
-      "meta/llama-3.3-70b-instruct",
-      "qwen/qwen2.5-72b-instruct",
-      "nvidia/llama-3.1-nemotron-70b-instruct",
-      "openrouter/free",
-    ]);
-    assert.equal(calls.at(-1).headers["HTTP-Referer"], "https://gaan.app");
-    assert.equal(calls.at(-1).headers["X-Title"], "GAAN Music");
+    assert.equal(result, null);
+    assert.equal(hasConfiguredAiProvider(), false);
+    assert.equal(requests, 0);
   } finally {
     globalThis.fetch = originalFetch;
     useSettings.setState(originalSettings, true);

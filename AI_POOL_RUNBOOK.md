@@ -49,11 +49,37 @@ production verification and has not been independently checked by the agent.
 The agent did not access Supabase or operate provider keys. The test-project
 result above is operator-reported; no production migration is reported.
 
+## YouTube PO-token request key
+
+The Desktop `electron/po-token.ts` and Mobile
+`Gaan IOS/src/services/poToken.ts` modules read `GAAN_YOUTUBE_API_KEY` from
+build configuration and send it in the `x-goog-api-key` header for YouTube's
+`youtubei/v1/att/get` challenge and the `GenerateIT` request. The value is
+packaged with the clients and is extractable; it is separate from the AI
+provider keys and is not included in the settings-pool design.
+
+The owner reports that the old key was rotated and the replacement was
+restricted and tested. This is not independently verified. The current source
+no longer contains the old literal. Supply the restricted replacement through
+`GAAN_YOUTUBE_API_KEY` in the local `.env`, the Desktop
+`GAAN_YOUTUBE_API_KEY` GitHub Actions secret, or the Mobile build environment;
+never commit or paste its value. Because the value is embedded in each client,
+it is a public client key rather than a runtime secret.
+Older Git commits still contain the retired literal; keep it revoked and never
+reuse it.
+
+Review Google Cloud's
+[API key best practices](https://docs.cloud.google.com/docs/authentication/api-keys-best-practices)
+and retain only restrictions confirmed to work for the exact endpoint; these
+YouTube internal endpoints may not behave like the public YouTube Data API.
+Desktop clients cannot reliably enforce a fixed caller IP or web referrer. If
+the restriction stops working or is not supported, do not treat the embedded
+key as protected: move the flow behind a controlled service or disable it.
+No key value is recorded in this runbook.
+
 ## Mobile repository handling
 
-The selected `Gaan IOS` worktree has no configured Git remote. Verification
-shows no `modules/**/.gradle/**` paths in the current `HEAD` or index; the local
-cache directory still exists and is covered by the existing ignore rule.
-Recommended setup is a new private GitHub repository named `Gaan-Mobile`, with
-the existing `wip/native-fencing` branch reviewed and pushed after local changes
-are separated. No remote was added or push made.
+The owner pushed the selected `Gaan IOS` project to the private
+`rumman2004/Gaan-Rebuild` repository. The `wip/native-fencing` branch and
+`origin/wip/native-fencing` were verified at the same commit. No
+`modules/**/.gradle/**` paths are tracked; the local cache remains ignored.

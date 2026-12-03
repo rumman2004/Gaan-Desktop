@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 const bundled = build({
   stdin: {
-    contents: `export { curateHomePicks, useAIHomePicks } from "./src/lib/recs/aiHomeCurator";
+    contents: `export { compactTasteSummary, currentHomePicks, curateHomePicks, useAIHomePicks } from "./src/lib/recs/aiHomeCurator";
       export { useSettings } from "./src/stores/settings";
       export { useHomeEngagement } from "./src/stores/homeEngagement";`,
     resolveDir: fileURLToPath(new URL("..", import.meta.url)),
@@ -14,67 +14,50 @@ const bundled = build({
   bundle: true, platform: "node", format: "esm", write: false, logLevel: "silent",
 }).then((result) => import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString("base64")}`));
 
-test("Home curation deduplicates requests, caches per profile and excludes hidden/repeated songs", async () => {
-  const { curateHomePicks, useAIHomePicks, useSettings, useHomeEngagement } = await bundled;
+test("Home taste payload is bounded and excludes track history, IDs, and exact counts", async () => {
+  const { compactTasteSummary } = await bundled;
+  const profile = {
+    artists: Array.from({ length: 15 }, (_, index) => ({
+      name: `Artist ${index + 1}`,
+      score: 100 - index,
+      playsAll: index + 10,
+    })),
+  };
+  const summary = compactTasteSummary(profile);
+  assert.deepEqual(Object.keys(summary), ["genres", "artists"]);
+  assert.equal(summary.genres.length, 0);
+  assert.equal(summary.artists.length, 12);
+  assert.deepEqual([...new Set(summary.artists.map((artist) => artist.affinity))], ["strong", "medium", "light"]);
+  assert.equal(JSON.stringify(summary).includes("playsAll"), false);
+  assert.equal(JSON.stringify(summary).includes("Artist 13"), false);
+});
+
+test("Home curation remains on the non-AI feed until the shared service exists", async () => {
+  const { currentHomePicks, curateHomePicks, useAIHomePicks, useSettings } = await bundled;
   const originalSettings = useSettings.getState();
   const originalFetch = globalThis.fetch;
-  const originalWindow = globalThis.window;
-  useAIHomePicks.setState({ entries: {}, version: 0 });
-  useHomeEngagement.setState({ hiddenTracks: { "hidden-id": Date.now() } });
-  useSettings.setState({
-    aiHomeRecs: true, aiProvider: "nvidia", nvidiaApiKey: "test-key", nvidiaModel: "meta/llama-3.3-70b-instruct",
-    openrouterApiKey: "", groqApiKey: "", geminiApiKey: "", cohereApiKey: "", openaiApiKey: "",
-    dontRepeatSuggestions: true, matchLanguage: "en",
+  useSettings.setState({ aiHomeRecs: true });
+  useAIHomePicks.setState({
+    entries: {
+      stale: { bucketKey: "stale", headline: "Old AI picks", subtitle: "", songs: [], cachedAt: Date.now() },
+    },
+    version: 1,
   });
   let requests = 0;
-  let sentPrompt = "";
-  globalThis.window = {
-    GAAN: {
-      search: async (query) => {
-        const title = ["Hidden tune", "Played tune", "Fresh tune"].find((name) => query.startsWith(`${name} `));
-        const id = title === "Hidden tune" ? "hidden-id" : title === "Played tune" ? "played-id" : "fresh-id";
-        return { songs: [{ id, title, artist: "Example Artist", thumb: `https://img/${id}`, duration: 180 }] };
-      },
-    },
-  };
   try {
-    globalThis.fetch = async (_url, options) => {
+    globalThis.fetch = async () => {
       requests++;
-      sentPrompt = JSON.parse(options.body).messages[1].content;
-      return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({
-        headline: "Your mix", subtitle: "Because of your listening", songs: [
-          { title: "Hidden tune", artist: "Example Artist", reason: "hidden" },
-          { title: "Played tune", artist: "Example Artist", mood: "familiar" },
-          { title: "Fresh tune", artist: "Example Artist", mood: "discovery" },
-        ],
-      }) } }] }), { status: 200 });
+      throw new Error("unexpected provider request");
     };
     const profile = {
-      signature: "curator-test", artists: [{ name: "Example Artist" }],
-      recentlyPlayed: [{ title: "Recently heard", artist: "Example Artist" }],
-      liked: [{ title: "Liked song", artist: "Another Artist" }],
-      playedTrackIds: new Set(["played-id"]),
+      signature: "curator-test",
+      artists: [{ name: "Example Artist" }],
     };
-    const [first, concurrent] = await Promise.all([curateHomePicks(profile), curateHomePicks(profile)]);
-    assert.equal(requests, 1, "same-bucket calls share the in-flight provider request");
-    assert.equal(first, concurrent);
-    assert.equal(first.headline, "Your mix");
-    assert.deepEqual(first.songs.map((song) => song.id), ["fresh-id"]);
-    assert.match(sentPrompt, /Example Artist/);
-    assert.match(sentPrompt, /Recently heard/);
-    assert.match(sentPrompt, /Liked song/);
-    assert.match(sentPrompt, /hidden-id/);
-    assert.match(sentPrompt, /played-id/);
-    assert.equal((await curateHomePicks(profile)).cachedAt, first.cachedAt);
-    assert.equal(requests, 1, "fresh picks are returned from the four-hour cache");
-    const refreshed = await curateHomePicks(profile, { force: true });
-    assert.equal(requests, 2, "manual refresh bypasses the fresh cache");
-    assert.equal((await curateHomePicks(profile, { force: true })).cachedAt, refreshed.cachedAt);
-    assert.equal(requests, 2, "manual refresh is throttled for 45 seconds");
+    assert.equal(await curateHomePicks(profile), null);
+    assert.equal(currentHomePicks(profile), null);
+    assert.equal(requests, 0);
   } finally {
     globalThis.fetch = originalFetch;
-    if (originalWindow === undefined) delete globalThis.window;
-    else globalThis.window = originalWindow;
     useSettings.setState(originalSettings, true);
   }
 });

@@ -9,6 +9,15 @@ import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 
+test("PO-token API key comes from restricted build config, not a source literal", () => {
+  const source = fs.readFileSync(fileURLToPath(new URL("../electron/po-token.ts", import.meta.url)), "utf8");
+  const buildScript = fs.readFileSync(fileURLToPath(new URL("../scripts/build-main.mjs", import.meta.url)), "utf8");
+
+  assert.match(source, /process\.env\.GAAN_YOUTUBE_API_KEY/);
+  assert.doesNotMatch(source, /AIza[0-9A-Za-z_-]{20,}/);
+  assert.match(buildScript, /process\.env\.GAAN_YOUTUBE_API_KEY/);
+});
+
 /** Bundle a module with the given relative imports stubbed. */
 async function bundle(entry, stubs, externals = []) {
   fs.mkdirSync(".test-build", { recursive: true });
@@ -98,7 +107,7 @@ test("cloud validation strips scheme-unsafe thumbs and device-owned settings key
   const outfile = await bundle("../electron/cloud-payload.ts", {
     config: "export const SYNCED_STORES = ['library','settings','player','recent-searches'];",
     "sync-merge": `export const DEVICE_SETTINGS_FIELDS = ${JSON.stringify(DEVICE_SETTINGS_FIELDS)};`,
-    "settingsPrivacy": `export const LEGACY_AI_KEY_FIELDS = ${JSON.stringify(["geminiApiKey", "groqApiKey", "nvidiaApiKey", "openrouterApiKey", "cohereApiKey", "openaiApiKey"])};`,
+    "settingsPrivacy": `export const REMOVED_AI_SETTINGS_FIELDS = ${JSON.stringify(["geminiApiKey", "groqApiKey", "nvidiaApiKey", "openrouterApiKey", "cohereApiKey", "openaiApiKey", "aiProvider", "nvidiaModel", "openrouterModel", "openaiBaseUrl", "openaiModel"])};`,
   }, []);
   const { validateCloudPayload } = require(outfile);
   const payload = {

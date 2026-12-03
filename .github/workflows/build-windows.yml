@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to attach the builds to (e.g. v1.1.2). Empty = current branch/ref'
+        description: 'Release tag to attach the builds to (e.g. v1.1.2). Empty = artifacts only.'
         required: false
         default: ''
   push:
@@ -41,9 +41,15 @@ jobs:
         env:
           GAAN_SUPABASE_URL: ${{ secrets.GAAN_SUPABASE_URL }}
           GAAN_SUPABASE_KEY: ${{ secrets.GAAN_SUPABASE_KEY }}
+          GAAN_YOUTUBE_API_KEY: ${{ secrets.GAAN_YOUTUBE_API_KEY }}
           GAAN_RELEASE: "1"
 
+      - name: Package Windows Installer (.exe)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.tag == '' }}
+        run: npx electron-builder --win nsis --publish never
+
       - name: Package Windows Installer (.exe) and Publish
+        if: ${{ github.event_name == 'push' || inputs.tag != '' }}
         run: npx electron-builder --win nsis --publish always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -153,7 +153,7 @@ test("Settings opens on Account, with every category in the rail and you at the 
   }
 });
 
-test("AI settings expose curated Home, NVIDIA and OpenRouter provider options", async () => {
+test("AI settings keep Home recommendations while provider controls are removed", async () => {
   const original = useSettings.getState();
   const h = await mount(ACCOUNT, { name: "settings", param: "ai" });
   try {
@@ -161,15 +161,13 @@ test("AI settings expose curated Home, NVIDIA and OpenRouter provider options", 
     assert.ok(homeToggle, "AI Home has a persisted setting row");
     await h.press(homeToggle);
     assert.equal(useSettings.getState().aiHomeRecs, !original.aiHomeRecs);
-
-    await h.press(h.row("Active AI Provider"));
-    const providerLabels = useUI.getState().contextMenu.items.map((item) => item.label);
-    assert.ok(providerLabels.includes("NVIDIA NIM"));
-    assert.ok(providerLabels.includes("OpenRouter Free"));
-    assert.equal(h.$$('select').some((select) => [...select.options].some((option) => option.value === "meta/llama-3.3-70b-instruct")), true);
-    assert.equal(h.$$('select').some((select) => [...select.options].some((option) => option.value === "openrouter/free")), true);
+    assert.equal(h.row("Active AI Provider"), undefined);
+    assert.equal(h.row("NVIDIA"), undefined);
+    assert.equal(h.row("OpenRouter"), undefined);
+    assert.match(h.$("#root").textContent, /shared AI service is not available/i);
+    assert.match(h.$("#root").textContent, /Local recommendation and queue fallbacks continue to work/i);
   } finally {
-    useSettings.setState({ aiHomeRecs: original.aiHomeRecs, aiProvider: original.aiProvider });
+    useSettings.setState({ aiHomeRecs: original.aiHomeRecs });
     useUI.setState({ contextMenu: null });
     await h.close();
   }

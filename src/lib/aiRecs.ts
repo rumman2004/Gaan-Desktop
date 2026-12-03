@@ -1,23 +1,15 @@
 /**
  * AI Music Recommendations & Smart Queue Shuffle
  *
- * Multi-tier recommendation architecture:
- *  - Tier 1 (AI): Gemini, NVIDIA NIM, OpenRouter Free, Groq, Cohere or OpenAI-compatible endpoints
- *  - Tier 2 (Free API Fallback): iTunes free music recommendation endpoints
- *  - Tier 3 (Engine Fallback): Native YouTube Music Radio (getRadio)
+ * Local recommendation fallbacks remain active while the authenticated shared
+ * AI service is unavailable. Provider requests are not sent from this client.
  *
  * All suggestions resolve to playable Track objects via the native bridge.
  * If any tier fails or times out, the engine falls back gracefully without
  * crashing or interrupting playback.
  */
 
-import {
-  useSettings,
-  ENV_NVIDIA_MODEL,
-  ENV_OPENROUTER_MODEL,
-  ENV_OPENAI_BASE,
-  ENV_OPENAI_MODEL,
-} from "../stores/settings";
+import { useSettings } from "../stores/settings";
 import { usePlayer } from "../stores/player";
 import { useUI } from "../stores/ui";
 import { requireBridge } from "./bridge";
@@ -29,21 +21,6 @@ export interface AISongSuggestion {
   reason?: string;
   mood?: string;
 }
-
-export type SupportedAiProvider = "gemini" | "nvidia" | "openrouter" | "groq" | "cohere" | "openai";
-export const NVIDIA_FREE_MODELS = [
-  "meta/llama-3.3-70b-instruct",
-  "qwen/qwen2.5-72b-instruct",
-  "nvidia/llama-3.1-nemotron-70b-instruct",
-] as const;
-export const OPENROUTER_FREE_MODELS = [
-  "openrouter/free",
-  "google/gemini-2.0-flash-exp:free",
-  "meta-llama/llama-3.3-70b-instruct:free",
-  "deepseek/deepseek-chat-v3-0324:free",
-  "qwen/qwen3-32b:free",
-  "mistralai/mistral-small-3.1-24b-instruct:free",
-] as const;
 
 export function extractJsonPayload(text: string): unknown {
   const cleaned = text
@@ -83,138 +60,14 @@ export function extractJsonPayload(text: string): unknown {
 }
 
 export function hasConfiguredAiProvider(): boolean {
-  const s = useSettings.getState();
-  return !!(s.geminiApiKey || s.nvidiaApiKey || s.openrouterApiKey ||
-    s.groqApiKey || s.cohereApiKey || s.openaiApiKey);
-}
-
-/** Test an AI key to give instant feedback in Settings */
-export async function testAiKey(
-  provider: SupportedAiProvider,
-  overrideKey?: string,
-  extraOptions?: { baseUrl?: string; model?: string }
-): Promise<{ ok: boolean; message: string }> {
-  const rawKey = overrideKey !== undefined ? overrideKey : providerKey(provider);
-  const key = rawKey.trim();
-  if (!key) return { ok: false, message: "Please enter an API key." };
-  try {
-    const model = providerModels(provider, extraOptions?.model)[0];
-    await requestAiJson(provider, key, "Return a JSON object.", "Respond with {\"ok\":true}.", model, 5000, extraOptions?.baseUrl);
-    return { ok: true, message: `${providerLabel(provider)} verified successfully.` };
-  } catch (err) {
-    return { ok: false, message: `${providerLabel(provider)} error: ${err instanceof Error ? err.message : String(err)}` };
-  }
-}
-
-function providerKey(provider: SupportedAiProvider, s = useSettings.getState()): string {
-  const keys: Record<SupportedAiProvider, string> = {
-    gemini: s.geminiApiKey,
-    nvidia: s.nvidiaApiKey,
-    openrouter: s.openrouterApiKey,
-    groq: s.groqApiKey,
-    cohere: s.cohereApiKey,
-    openai: s.openaiApiKey,
-  };
-  return keys[provider].trim();
-}
-
-function providerLabel(provider: SupportedAiProvider): string {
-  return ({ gemini: "Google Gemini", nvidia: "NVIDIA NIM", openrouter: "OpenRouter", groq: "Groq",
-    cohere: "Cohere", openai: "OpenAI / Custom" })[provider];
-}
-
-function providerModels(provider: SupportedAiProvider, requested?: string): string[] {
-  if (provider === "nvidia") return [...new Set([requested || useSettings.getState().nvidiaModel || ENV_NVIDIA_MODEL, ...NVIDIA_FREE_MODELS])];
-  if (provider === "openrouter") return [...new Set([requested || useSettings.getState().openrouterModel || ENV_OPENROUTER_MODEL, ...OPENROUTER_FREE_MODELS])];
-  return [requested || (provider === "groq" ? "openai/gpt-oss-120b" : provider === "cohere" ? "command-r7b-12-2024" :
-    provider === "gemini" ? "gemini-2.5-flash" : useSettings.getState().openaiModel || ENV_OPENAI_MODEL)];
-}
-
-async function requestAiJson(
-  provider: SupportedAiProvider,
-  key: string,
-  systemPrompt: string,
-  userPrompt: string,
-  model: string | undefined,
-  timeoutMs: number,
-  openAiBaseOverride?: string
-): Promise<unknown> {
-  const signal = AbortSignal.timeout(timeoutMs);
-  let url: string;
-  let headers: Record<string, string> = { "Content-Type": "application/json" };
-  let body: Record<string, unknown>;
-
-  if (provider === "gemini") {
-    url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`;
-    body = { contents: [{ role: "user", parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }] }],
-      generationConfig: { temperature: 0.7, responseMimeType: "application/json" } };
-  } else if (provider === "cohere") {
-    url = "https://api.cohere.com/v2/chat";
-    headers.Authorization = `Bearer ${key}`;
-    body = { model, messages: [{ role: "system", content: systemPrompt }, { role: "user", content: userPrompt }],
-      max_tokens: 1200 };
-  } else {
-    const settings = useSettings.getState();
-    const base = provider === "nvidia" ? "https://integrate.api.nvidia.com/v1" :
-      provider === "openrouter" ? "https://openrouter.ai/api/v1" :
-      provider === "groq" ? "https://api.groq.com/openai/v1" :
-      (openAiBaseOverride || settings.openaiBaseUrl || ENV_OPENAI_BASE).replace(/\/+$/, "");
-    const isXingchi = provider === "openai" && base.includes("xingchiapi.com");
-    headers.Authorization = `Bearer ${key}`;
-    if (provider === "openrouter") {
-      headers["HTTP-Referer"] = "https://gaan.app";
-      headers["X-Title"] = "GAAN Music";
-    }
-    if (isXingchi) {
-      headers["x-openai-actor-authorization"] = "local-image-extension";
-      headers["User-Agent"] = "Codex CLI";
-      url = `${base}/responses`;
-      body = { model, input: `${systemPrompt}\n\n${userPrompt}` };
-    } else {
-      url = `${base}/chat/completions`;
-      body = { model, messages: [{ role: "system", content: systemPrompt }, { role: "user", content: userPrompt }],
-        temperature: 0.7, max_tokens: 1400 };
-    }
-  }
-
-  const res = await fetch(url, { method: "POST", headers, body: JSON.stringify(body), signal });
-  if (!res.ok) {
-    const detail = await res.text().catch(() => "");
-    throw new Error(`HTTP ${res.status}${detail ? `: ${detail.slice(0, 300)}` : ""}`);
-  }
-  const response = await res.json();
-  const responseOutput = Array.isArray(response.output)
-    ? response.output.find((item: { type?: string; role?: string }) => item.type === "message" || item.role === "assistant")?.content?.[0]?.text
-    : typeof response.output === "string" ? response.output : undefined;
-  const rawContent = provider === "gemini" ? response.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("\n") :
-    provider === "cohere" ? response.message?.content?.map((part: { text?: string }) => part.text ?? "").join("\n") :
-      response.choices?.[0]?.message?.content ?? responseOutput ?? response.output_text ?? response.text;
-  const content = typeof rawContent === "string" ? rawContent :
-    Array.isArray(rawContent) ? rawContent.map((part) => typeof part === "string" ? part : part?.text ?? "").join("\n") : "";
-  if (typeof content !== "string" || !content.trim()) throw new Error("Provider returned an empty response.");
-  return extractJsonPayload(content);
+  return false;
 }
 
 export async function queryAiJson<T = unknown>(
-  systemPrompt: string,
-  userPrompt: string,
-  opts: { provider?: SupportedAiProvider | "auto"; model?: string; timeoutMs?: number } = {}
+  _systemPrompt: string,
+  _userPrompt: string,
+  _opts: { timeoutMs?: number } = {}
 ): Promise<T | null> {
-  const settings = useSettings.getState();
-  const order: SupportedAiProvider[] = ["gemini", "nvidia", "openrouter", "groq", "cohere", "openai"];
-  const preferred = opts.provider ?? settings.aiProvider;
-  if (preferred !== "auto") order.splice(order.indexOf(preferred), 1), order.unshift(preferred);
-  for (const [index, provider] of order.entries()) {
-    const key = providerKey(provider);
-    if (!key) continue;
-    for (const model of providerModels(provider, index === 0 ? opts.model : undefined)) {
-      try {
-        return await requestAiJson(provider, key, systemPrompt, userPrompt, model, opts.timeoutMs ?? 9000) as T;
-      } catch (error) {
-        console.warn(`[GAAN][AI] ${providerLabel(provider)} model ${model} failed, cascading:`, error);
-      }
-    }
-  }
   return null;
 }
 
@@ -355,11 +208,11 @@ export async function getPlaylistRecommendations(
   const sampleStr = sample.map((t) => `"${t.title}" by ${t.artist}`).join(", ");
   const prompt =
     sample.length > 0
-      ? `The user has a music playlist titled "${playlist.name}" containing tracks like: ${sampleStr}.
-Recommend ${count + 3} fresh complementary songs that match this vibe, style, and genre.
+      ? `These selected tracks are part of a playlist: ${sampleStr}.
+Recommend ${count + 3} fresh complementary songs that match their style and genre.
 Do not recommend any of the sample songs.
 Respond strictly with JSON: {"songs": [{"title": "Song Title", "artist": "Artist Name"}]}`
-      : `Recommend ${count + 3} popular great songs for a playlist titled "${playlist.name}".
+      : `Recommend ${count + 3} popular great songs.
 Respond strictly with JSON: {"songs": [{"title": "Song Title", "artist": "Artist Name"}]}`;
 
   let suggestions = await queryAiCascade(prompt);

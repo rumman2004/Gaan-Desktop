@@ -2,7 +2,7 @@ import { SYNCED_STORES } from "../src/lib/config";
 import { artworkUrlOk } from "../src/lib/artwork";
 import { eqGainsOk, eqPresetsOk, matchLanguageOk } from "./backup-transfer";
 import { DEVICE_SETTINGS_FIELDS } from "./sync-merge";
-import { LEGACY_AI_KEY_FIELDS } from "../src/lib/settingsPrivacy";
+import { REMOVED_AI_SETTINGS_FIELDS } from "../src/lib/settingsPrivacy";
 
 export const MAX_CLOUD_PAYLOAD_BYTES = 8 * 1024 * 1024;
 const MAX_NODES = 200_000;
@@ -198,7 +198,7 @@ export function validateCloudPayload(name: string, payload: unknown): boolean {
     }
   } else if (name === "settings") {
     for (const [key, v] of Object.entries(state)) {
-      if ((LEGACY_AI_KEY_FIELDS as readonly string[]).includes(key)) {
+      if ((REMOVED_AI_SETTINGS_FIELDS as readonly string[]).includes(key)) {
         delete state[key];
         sanitized = true;
         continue;

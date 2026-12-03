@@ -11,8 +11,9 @@ import { Innertube } from "youtubei.js";
 
 /* eslint-disable no-console */
 
+try { process.loadEnvFile(".env"); } catch { /* .env is optional for diagnostics */ }
 const REQUEST_KEY = "O43z0dpjhgX20SCx4KAo";
-const GOOG_API_KEY = "AIzaSyDyT5W0Jh49F30Pqqtyfdf7pDLFKLJoAnw";
+const YOUTUBE_API_KEY = process.env.GAAN_YOUTUBE_API_KEY ?? "";
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 function ensureDom() {
@@ -51,6 +52,9 @@ async function fetchChallenge() {
 }
 
 async function mintWebPo(contentBinding) {
+  if (!YOUTUBE_API_KEY.trim()) {
+    throw new Error("Set GAAN_YOUTUBE_API_KEY in .env to run PO-token diagnostics");
+  }
   ensureDom();
   const challenge = await fetchChallenge();
   if (challenge.ytcfg) globalThis.yt = { config_: challenge.ytcfg };
@@ -59,7 +63,7 @@ async function mintWebPo(contentBinding) {
   const webPoSignalOutput = [];
   const snapshot = await botguard.snapshot({ webPoSignalOutput }, 20000);
   console.log("snapshot len:", snapshot.length);
-  const itRes = await fetch(buildURL("GenerateIT"), { method: "POST", headers: { "content-type": "application/json+protobuf", "x-goog-api-key": GOOG_API_KEY, "x-user-agent": "grpc-web-javascript/0.1", "user-agent": UA }, body: JSON.stringify([REQUEST_KEY, snapshot]) });
+  const itRes = await fetch(buildURL("GenerateIT"), { method: "POST", headers: { "content-type": "application/json+protobuf", "x-goog-api-key": YOUTUBE_API_KEY, "x-user-agent": "grpc-web-javascript/0.1", "user-agent": UA }, body: JSON.stringify([REQUEST_KEY, snapshot]) });
   const arr = await itRes.json();
   const integrityToken = (Array.isArray(arr) ? arr : []).find((v) => typeof v === "string" && v.length >= 40);
   if (!integrityToken) throw new Error("no integrity token: " + JSON.stringify(arr).slice(0, 100));

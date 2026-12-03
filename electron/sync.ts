@@ -25,7 +25,7 @@ import { validateCloudRows } from "./cloud-payload";
 import { authenticatedUserId, readProfile, sessionInfo } from "./supabase";
 import * as stats from "./stats";
 import { SYNCED_STORES } from "../src/lib/config";
-import { stripLegacyAiKeysFromEnvelope } from "../src/lib/settingsPrivacy";
+import { stripRemovedAiSettingsFromEnvelope } from "../src/lib/settingsPrivacy";
 import { DEVICE_SETTINGS_FIELDS, mergeArtistMeta, mergeLibrary, mergeListening, mergeListeningHistory, mergeRecentSearches, mergeSettings, mergeSyncMeta, stripDeviceSettings } from "./sync-merge";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -375,7 +375,7 @@ async function backupStore(name: string, data: unknown): Promise<void> {
   try {
     const dir = await backupsDir();
     const file = path.join(dir, `${name}-${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
-    const snapshot = name === "settings" ? stripLegacyAiKeysFromEnvelope(data) : data;
+    const snapshot = name === "settings" ? stripRemovedAiSettingsFromEnvelope(data) : data;
     await fs.promises.writeFile(file, JSON.stringify(snapshot), "utf-8");
     // Bound the snapshot directory: every merged store writes a file per sync,
     // so an adversarial account that flips values on each pull would otherwise

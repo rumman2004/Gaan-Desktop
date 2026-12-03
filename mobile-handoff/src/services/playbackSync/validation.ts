@@ -103,6 +103,10 @@ export function validResponse(v: unknown): v is PlaybackResponse {
 }
 
 export function assertResponse(v: unknown): PlaybackResponse {
+  if (object(v) && object(v.state) && v.state.activeDeviceId === null && v.state.activeInstanceId === null && Array.isArray(v.devices)) {
+    // Older servers compare device IDs with a NULL owner, producing NULL instead of false.
+    v = { ...v, devices: v.devices.map((device) => object(device) && device.active === null ? { ...device, active: false } : device) };
+  }
   if (!validResponse(v)) throw new Error("PLAYBACK_INVALID_RESPONSE");
   return v;
 }

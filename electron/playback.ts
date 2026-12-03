@@ -3,8 +3,9 @@ import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import { version as appVersion } from "../package.json";
 import * as auth from "./supabase";
 import * as persist from "./persist";
-import type { PlaybackAction, PlaybackEvent, PlaybackResponse } from "../src/services/playbackSync/types";
-import { assertResponse, validReceipt, validState } from "../src/services/playbackSync/validation";
+import type { PlaybackAction, PlaybackEvent, PlaybackQueuePage, PlaybackResponse } from "../src/services/playbackSync/types";
+import { assertQueuePage, assertResponse, validReceipt, validState } from "../src/services/playbackSync/validation";
+import { playbackError } from "../src/services/playbackSync/service";
 
 interface DeviceRecord { deviceId: string; name?: string }
 
@@ -16,8 +17,10 @@ let device: DeviceRecord | null = null;
 let instanceId = randomUUID();
 let channel: RealtimeChannel | null = null;
 let subscribedTopic: string | null = null;
-let heartbeat: ReturnType<typeof setInterval> | null = null;
-let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let heartbeatTimer: ReturnType<typeof setTimeout> | null = null;
+let heartbeatTask: Promise<void> | null = null;
+let startTask: Promise<void> | null = null;
+let generation = 0;
 let retryDelay = 1000;
 let client: SupabaseClient | null = null;
 const listeners = new Set<(event: PlaybackEvent) => void>();
@@ -36,7 +39,9 @@ function emit(event: PlaybackEvent): void {
   sendToRenderer?.(event);
 }
 
-async function rpc(action: PlaybackAction, payload: Record<string, unknown>, requestId: string): Promise<PlaybackResponse> {
+function rpc(action: Exclude<PlaybackAction, "queue">, payload: Record<string, unknown>, requestId: string): Promise<PlaybackResponse>;
+function rpc(action: PlaybackAction, payload: Record<string, unknown>, requestId: string): Promise<PlaybackResponse | PlaybackQueuePage>;
+async function rpc(action: PlaybackAction, payload: Record<string, unknown>, requestId: string): Promise<PlaybackResponse | PlaybackQueuePage> {
   if (!client) throw new Error("PLAYBACK_SESSION_EXPIRED");
   const { data, error } = await client.rpc("playback_request", {
     p_device_id: device?.deviceId,
@@ -44,57 +49,96 @@ async function rpc(action: PlaybackAction, payload: Record<string, unknown>, req
     p_action: action,
     p_payload: payload,
     p_request_id: requestId,
-  });
-  if (error) throw new Error(error.message);
-  return assertResponse(data);
+  }).abortSignal(AbortSignal.timeout(10_000));
+  if (error) throw new Error(error.message, { cause: error });
+  return action === "queue" ? assertQueuePage(data) : assertResponse(data);
 }
 
 async function subscribe(topic: string): Promise<void> {
   if (!client || !topic) return;
   if (channel && subscribedTopic === topic) return;
+  const run = generation;
   if (channel) {
-    await client.removeChannel(channel);
+    const previous = channel;
     channel = null;
     subscribedTopic = null;
+    await client.removeChannel(previous);
   }
-  channel = client.channel(topic, { config: { private: true } });
-  channel.on("broadcast", { event: "state" }, (message) => {
+  if (run !== generation || !client) return;
+  const next = client.channel(topic, { config: { private: true } });
+  channel = next;
+  next.on("broadcast", { event: "state" }, (message) => {
+    if (run !== generation || channel !== next) return;
     if (validState(message.payload)) emit({ event: "state", payload: message.payload });
   });
-  channel.on("broadcast", { event: "command" }, (message) => {
+  next.on("broadcast", { event: "command" }, (message) => {
+    if (run !== generation || channel !== next) return;
     if (validReceipt(message.payload)) emit({ event: "command", payload: message.payload });
   });
   await new Promise<void>((resolve, reject) => {
-    channel?.subscribe((status) => {
+    next.subscribe((status) => {
+      if (run !== generation || channel !== next) { resolve(); return; }
       if (status === "SUBSCRIBED") {
         retryDelay = 1000;
         emit({ event: "connection", payload: { phase: "connected", error: null } });
         resolve();
       } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+        subscribedTopic = null;
         emit({ event: "connection", payload: { phase: "reconnecting", error: `PLAYBACK_${status}` } });
         reject(new Error(`PLAYBACK_${status}`));
       }
     });
   });
-  subscribedTopic = topic;
+  if (run === generation && channel === next) subscribedTopic = topic;
 }
 
-async function heartbeatOnce(): Promise<void> {
-  if (!client || !device) return;
-  try {
-    const result = await rpc("heartbeat", {}, randomUUID());
-    await subscribe(result.state.topic);
-    emit({ event: "state", payload: result.state });
-    for (const command of result.commands) emit({ event: "command", payload: command });
-    retryDelay = 1000;
-  } catch (error) {
-    console.warn("[GAAN] playback heartbeat failed:", error instanceof Error ? error.message : error);
-    emit({ event: "connection", payload: { phase: "reconnecting", error: error instanceof Error ? error.message : "PLAYBACK_CONNECTION_FAILED" } });
-    if (retryTimer) clearTimeout(retryTimer);
-    const delay = retryDelay + Math.floor(Math.random() * retryDelay * 0.2);
-    retryDelay = Math.min(retryDelay * 2, 30000);
-    retryTimer = setTimeout(() => { retryTimer = null; void heartbeatOnce(); }, delay);
-  }
+function registerDevice(): Promise<PlaybackResponse> {
+  return rpc("register", {
+    name: device?.name ?? defaultName(), type: "desktop", platform: process.platform, appVersion,
+  }, randomUUID());
+}
+
+function scheduleHeartbeat(delay: number): void {
+  if (heartbeatTimer) clearTimeout(heartbeatTimer);
+  heartbeatTimer = setTimeout(() => { heartbeatTimer = null; void heartbeatOnce(); }, delay);
+}
+
+function heartbeatOnce(): Promise<void> {
+  if (heartbeatTask) return heartbeatTask;
+  if (!client || !device) return Promise.resolve();
+  if (heartbeatTimer) clearTimeout(heartbeatTimer);
+  heartbeatTimer = null;
+  const run = generation;
+  const task = (async () => {
+    let delay = heartbeatMs;
+    try {
+      let result: PlaybackResponse;
+      try { result = await rpc("heartbeat", {}, randomUUID()); }
+      catch (error) {
+        if (playbackError(error) !== "PLAYBACK_DEVICE_REQUIRED" || run !== generation) throw error;
+        result = await registerDevice();
+      }
+      if (run !== generation || !client) return;
+      const self = result.devices.find((entry) => entry.deviceId === device?.deviceId && entry.instanceId === instanceId);
+      if (!self?.online) result = await registerDevice();
+      if (run !== generation || !client) return;
+      await subscribe(result.state.topic);
+      if (run !== generation || !client) return;
+      emit({ event: "state", payload: result.state });
+      for (const command of result.commands) emit({ event: "command", payload: command });
+      retryDelay = 1000;
+    } catch (error) {
+      if (run !== generation || !client) return;
+      console.warn("[GAAN] playback heartbeat failed:", error instanceof Error ? error.message : error);
+      emit({ event: "connection", payload: { phase: "reconnecting", error: playbackError(error) } });
+      delay = retryDelay + Math.floor(Math.random() * retryDelay * 0.2);
+      retryDelay = Math.min(retryDelay * 2, 30000);
+    } finally {
+      if (run === generation && client) scheduleHeartbeat(delay);
+    }
+  })().finally(() => { if (heartbeatTask === task) heartbeatTask = null; });
+  heartbeatTask = task;
+  return task;
 }
 
 export function bindRenderer(sender: (event: PlaybackEvent) => void): void { sendToRenderer = sender; }
@@ -109,36 +153,45 @@ export function identity(): { deviceId: string; instanceId: string } {
   return { deviceId: device.deviceId, instanceId };
 }
 
-export async function start(): Promise<void> {
-  if (auth.sessionInfo().mode !== "account" || !auth.authenticatedUserId()) return;
-  client = auth.getClient();
-  if (!client) return;
-  device ??= savedDevice();
-  const result = await rpc("register", {
-    name: device.name ?? defaultName(), type: "desktop", platform: process.platform, appVersion,
-  }, randomUUID());
-  await subscribe(result.state.topic);
-  emit({ event: "state", payload: result.state });
-  for (const command of result.commands) emit({ event: "command", payload: command });
-  if (heartbeat) clearInterval(heartbeat);
-  if (retryTimer) clearTimeout(retryTimer);
-  retryTimer = null;
-  heartbeat = setInterval(() => void heartbeatOnce(), heartbeatMs);
+export function start(): Promise<void> {
+  if (startTask) return startTask;
+  const run = generation;
+  const task = (async () => {
+    if (auth.sessionInfo().mode !== "account" || !auth.authenticatedUserId()) return;
+    client = auth.getClient();
+    if (!client) return;
+    device ??= savedDevice();
+    const result = await registerDevice();
+    if (run !== generation || !client) return;
+    await subscribe(result.state.topic);
+    if (run !== generation || !client) return;
+    emit({ event: "state", payload: result.state });
+    for (const command of result.commands) emit({ event: "command", payload: command });
+    retryDelay = 1000;
+    scheduleHeartbeat(heartbeatMs);
+  })().catch((error) => {
+    if (run === generation && client) scheduleHeartbeat(retryDelay);
+    throw error;
+  }).finally(() => { if (startTask === task) startTask = null; });
+  startTask = task;
+  return task;
 }
 
 export async function stop(): Promise<void> {
-  if (retryTimer) clearTimeout(retryTimer);
-  retryTimer = null;
-  if (heartbeat) clearInterval(heartbeat);
-  heartbeat = null;
-  if (channel && client) await client.removeChannel(channel);
+  generation += 1;
+  if (heartbeatTimer) clearTimeout(heartbeatTimer);
+  heartbeatTimer = null;
+  heartbeatTask = startTask = null;
+  const previousClient = client;
+  const previousChannel = channel;
   channel = null;
   subscribedTopic = null;
   client = null;
   instanceId = randomUUID();
+  if (previousChannel && previousClient) await previousClient.removeChannel(previousChannel);
 }
 
-export async function request(action: PlaybackAction, payload: Record<string, unknown>, requestId: string): Promise<PlaybackResponse> {
+export async function request(action: PlaybackAction, payload: Record<string, unknown>, requestId: string): Promise<PlaybackResponse | PlaybackQueuePage> {
   return rpc(action, payload, requestId);
 }
 

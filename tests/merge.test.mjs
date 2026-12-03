@@ -99,12 +99,22 @@ test("recent searches union, deterministic legacy order, case-insensitive dedupe
 
 test("settings merge strips device fields from cloud and keeps local paths", () => {
   const local = env({ downloadDir: "C:\\mine", localMusicFolder: "C:\\music", autoplay: true });
-  const remote = env({ downloadDir: "D:\\other", autoplay: false, crossfadeSeconds: 6 });
+  const remote = env({
+    downloadDir: "D:\\other",
+    autoplay: false,
+    crossfadeSeconds: 6,
+    geminiApiKey: "legacy-secret",
+    aiProvider: "openai",
+    openaiBaseUrl: "https://legacy.example",
+  });
   const merged = mergeSettings(local, remote, { downloadDir: "C:\\mine", localMusicFolder: "C:\\music" });
   assert.equal(merged.state.downloadDir, "C:\\mine");
   assert.equal(merged.state.localMusicFolder, "C:\\music");
   // cloud value for a non-device field survives when local has none
   assert.equal(merged.state.crossfadeSeconds, 6);
+  assert.equal("geminiApiKey" in merged.state, false);
+  assert.equal("aiProvider" in merged.state, false);
+  assert.equal("openaiBaseUrl" in merged.state, false);
   // local wins for conflicting non-device fields (local is the working copy)
   assert.equal(merged.state.autoplay, true);
 });
@@ -118,13 +128,19 @@ test("stripDeviceSettings removes machine paths before upload", () => {
 
 test("settings sync excludes every legacy AI credential and preserves other settings", () => {
   const keys = ["geminiApiKey", "groqApiKey", "nvidiaApiKey", "openrouterApiKey", "cohereApiKey", "openaiApiKey"];
-  const state = Object.fromEntries([...keys.map((key) => [key, "test-secret"]), ["theme", "dark"], ["aiHomeRecs", true]]);
+  const removedPreferences = ["aiProvider", "nvidiaModel", "openrouterModel", "openaiBaseUrl", "openaiModel"];
+  const state = Object.fromEntries([
+    ...keys.map((key) => [key, "test-secret"]),
+    ...removedPreferences.map((key) => [key, "obsolete-setting"]),
+    ["theme", "dark"],
+    ["aiHomeRecs", true],
+  ]);
   const clean = stripDeviceSettings(env(state));
-  for (const key of keys) assert.equal(Object.hasOwn(clean.state, key), false, `${key} must not sync`);
+  for (const key of [...keys, ...removedPreferences]) assert.equal(Object.hasOwn(clean.state, key), false, `${key} must not sync`);
   assert.equal(clean.state.theme, "dark");
   assert.equal(clean.state.aiHomeRecs, true);
   const merged = mergeSettings(env({}), env(state), {});
-  for (const key of keys) assert.equal(Object.hasOwn(merged.state, key), false, `${key} must not be pulled`);
+  for (const key of [...keys, ...removedPreferences]) assert.equal(Object.hasOwn(merged.state, key), false, `${key} must not be pulled`);
 });
 
 test("the chosen output device stays on this machine", () => {

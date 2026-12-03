@@ -3,9 +3,14 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { verifyCommands, queueFor } from "../scripts/playback-second-device.mjs";
+import { srcModule } from "./helpers/src-module.mjs";
+
+const { assertResponse } = srcModule("../src/services/playbackSync/validation");
+const { PlaybackSyncService } = srcModule("../src/services/playbackSync/service");
 
 const CORE = await readFile(new URL("../supabase/migrations/0006-playback-devices.sql", import.meta.url), "utf8");
 const CLEANUP = await readFile(new URL("../supabase/migrations/0007-playback-cleanup.sql", import.meta.url), "utf8");
+const DEVICE_FLAGS = await readFile(new URL("../supabase/migrations/0009-playback-device-flags.sql", import.meta.url), "utf8");
 const FIXTURE = `
 create role anon nologin;
 create role authenticated nologin;
@@ -80,7 +85,7 @@ test("live simulator assertions cover all 18 commands against the offline produc
   } finally { await db.close(); }
 });
 
-async function setup() {
+async function setup({ legacyDeviceFlags = false } = {}) {
   const db = new PGlite();
   await db.exec(FIXTURE);
   for (const key of Object.keys(users)) {
@@ -90,6 +95,7 @@ async function setup() {
   await db.query("insert into auth.sessions values($1,$2)", [sessions.alice2, users.alice]);
   await db.exec(CORE);
   await db.exec(CLEANUP);
+  if (!legacyDeviceFlags) await db.exec(DEVICE_FLAGS);
   const as = async (who, sql, params = [], topic = "") => {
     const account = who?.startsWith("alice") ? "alice" : who;
     await db.query(
@@ -117,12 +123,162 @@ async function setup() {
   return { db, as, call, register };
 }
 
+test("unowned SQL playback responses allow volume changes and starting a song", async () => {
+  const { db, call, register } = await setup();
+  let applied = null;
+  const localSnapshot = snapshot([], 0, 0, false, 0.3);
+  const service = new PlaybackSyncService({
+    request: (action, payload, requestId) => call("alice", action, payload, devices.alice, instances.alice, requestId),
+    onEvent: () => () => {},
+  }, {
+    snapshot: () => localSnapshot, publishSnapshot: () => localSnapshot,
+    silence: async () => {},
+    applyState: async (_state, audible, desired) => { applied = { audible, ...desired }; },
+  });
+  try {
+    const registered = await register("alice");
+    assert.equal(registered.state.activeDeviceId, null);
+    assertResponse(registered);
+    assert.equal(registered.devices[0].active, false, "an idle device has a boolean active flag");
+
+    await service.start(devices.alice, instances.alice, "PC", "win32", "1.3.0");
+    const claimed = await service.claim();
+    assert.equal(claimed.state.volume, 0.3);
+    assert.equal(claimed.devices[0].active, true);
+    const volume = await service.command("volume", { value: 0.6 });
+    assert.equal(volume.state.volume, 0.6);
+    assert.equal(applied.volume, 0.6, "the changed volume reaches the audio adapter");
+    const playing = await service.command("play_track", { track: track(1) });
+    assert.equal(playing.state.track.id, track(1).id);
+    assert.equal(playing.state.playing, true);
+    assert.equal(applied.queue[applied.index].id, track(1).id);
+    assert.equal(applied.playing && applied.audible, true, "the selected song reaches the leased audio adapter");
+
+    await service.disconnect();
+    const disconnected = await call("alice", "get");
+    assertResponse(disconnected);
+    assert.equal(disconnected.state.activeDeviceId, null);
+    assert.equal(disconnected.devices[0].active, false);
+  } finally {
+    await service.stop();
+    await db.close();
+  }
+});
+
+test("overlapping volume commands and a publish keep SQL acknowledgements and snapshots current", async () => {
+  const { db, call } = await setup();
+  let release;
+  let entered;
+  const blocked = new Promise((resolve) => { release = resolve; });
+  const applying = new Promise((resolve) => { entered = resolve; });
+  let local = snapshot([track(1)], 0, 0, false);
+  let hold = false;
+  const issued = [];
+  const service = new PlaybackSyncService({
+    request: (action, payload, requestId) => {
+      issued.push({ action, payload });
+      return call("alice", action, payload, devices.alice, instances.alice, requestId);
+    },
+    onEvent: () => () => {},
+  }, {
+    snapshot: () => local, publishSnapshot: () => local, silence: async () => {},
+    applyState: async (_state, _audible, desired) => {
+      if (hold) { hold = false; entered(); await blocked; }
+      local = desired;
+    },
+  });
+  const pending = [];
+  try {
+    await service.start(devices.alice, instances.alice, "PC", "win32", "1.3.0");
+    await service.claim();
+    hold = true;
+    pending.push(service.command("volume", { value: 0.4 }));
+    await applying;
+    pending.push(service.command("volume", { value: 0.6 }), service.publish());
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(issued.filter(({ action }) => action === "command").length, 1, "the second command waits until the first is applied and acknowledged");
+    assert.equal(issued.some(({ action }) => action === "publish"), false, "publishing waits for both controls");
+    release();
+    await Promise.all(pending);
+    assert.equal(local.volume, 0.6);
+    assert.equal((await call("alice", "get")).state.volume, 0.6, "the queued publish cannot restore the previous volume");
+    assert.equal(service.getState().phase, "connected");
+    assert.equal(service.getState().hasLease, true);
+  } finally {
+    release();
+    await Promise.allSettled(pending);
+    await service.stop();
+    await db.close();
+  }
+});
+
+test("a remote command superseding an audio acknowledgement refreshes state without stopping the owner", async () => {
+  const { db, call, register } = await setup();
+  let release;
+  let entered;
+  const blocked = new Promise((resolve) => { release = resolve; });
+  const applying = new Promise((resolve) => { entered = resolve; });
+  let local = snapshot([track(1)], 0, 0, false);
+  let hold = false;
+  let stops = 0;
+  const service = new PlaybackSyncService({
+    request: (action, payload, requestId) => call("alice", action, payload, devices.alice, instances.alice, requestId),
+    onEvent: () => () => {},
+  }, {
+    snapshot: () => local, publishSnapshot: () => local,
+    silence: async () => { stops += 1; },
+    applyState: async (_state, _audible, desired) => {
+      if (hold) { hold = false; entered(); await blocked; }
+      local = desired;
+    },
+  });
+  let pending;
+  try {
+    await service.start(devices.alice, instances.alice, "PC", "win32", "1.3.0");
+    await register("alice2");
+    await service.claim();
+    const stopped = stops;
+    hold = true;
+    pending = service.command("volume", { value: 0.4 });
+    await applying;
+    const remote = await call("alice2", "command", { type: "volume", value: 0.7 });
+    release();
+    await pending;
+    assert.equal(local.volume, 0.7, "reconcile the remote command instead of replaying the older control");
+    assert.equal(stops, stopped, "a superseded acknowledgement is not an audio or connection failure");
+    assert.equal(service.getState().phase, "connected");
+    assert.equal(service.getState().hasLease, true);
+    assert.equal(service.getState().error, null);
+    const receipts = (await db.query("select status from public.playback_commands where command_id=$1", [remote.command.commandId])).rows;
+    assert.equal(receipts[0].status, "applied");
+  } finally {
+    release();
+    await Promise.allSettled(pending ? [pending] : []);
+    await service.stop();
+    await db.close();
+  }
+});
+
+test("legacy SQL responses with no playback owner remain compatible", async () => {
+  const { db, register } = await setup({ legacyDeviceFlags: true });
+  try {
+    const response = await register("alice");
+    assert.equal(response.devices[0].active, null, "reproduce the deployed SQL NULL comparison");
+    assert.equal(assertResponse(response).devices[0].active, false);
+  } finally {
+    await db.close();
+  }
+});
+
 test("playback migrations install idempotently and private tables have no direct client access", async () => {
   const { db, as, register } = await setup();
   try {
     await register("alice");
     await db.exec(CORE);
     await db.exec(CLEANUP);
+    await db.exec(DEVICE_FLAGS);
+    await db.exec(DEVICE_FLAGS);
+    assert.equal((await db.query("select public.playback_devices_json($1) as devices", [users.alice])).rows[0].devices[0].active, false);
     await assert.rejects(as("alice", "select * from public.playback_devices"), /row-level security|permission denied/i);
     await assert.rejects(as("alice", "select * from public.playback_sessions"), /row-level security|permission denied/i);
     await assert.rejects(as("alice", "select * from public.playback_commands"), /row-level security|permission denied/i);

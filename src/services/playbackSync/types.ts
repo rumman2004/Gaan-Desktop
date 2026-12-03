@@ -123,7 +123,7 @@ export const PLAYBACK_AUDIO_STOP_TIMEOUT_MS = 1500;
 export interface PlaybackAudioAdapter {
   snapshot(): PlaybackSnapshot;
   /** Apply authoritative state to local player data; must not resolve remote audio. */
-  applyState(state: PlaybackState, audible: boolean, snapshot: PlaybackSnapshot): Promise<void | false> | void | false;
+  applyState(state: PlaybackState, audible: boolean, snapshot: PlaybackSnapshot, forceSeek?: boolean): Promise<void | false> | void | false;
   /**
    * Fence delayed playback immediately. Resolve only after every output is paused
    * and released/muted, so no further audio can be emitted until a fresh applyState.

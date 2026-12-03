@@ -13,6 +13,12 @@ export function playbackError(error: unknown): string {
   return /PLAYBACK_[A-Z0-9_]+/.exec(message)?.[0] ?? "PLAYBACK_CONNECTION_FAILED";
 }
 
+function stateConflict(error: unknown): boolean {
+  const code = playbackError(error);
+  return code === "PLAYBACK_STALE_STATE" || code === "PLAYBACK_QUEUE_CHANGED" ||
+    code === "PLAYBACK_COMMAND_PENDING" || code === "PLAYBACK_NOT_OWNER";
+}
+
 export interface PlaybackClock {
   now(): number;
   schedule(callback: () => void, delayMs: number): ReturnType<typeof setTimeout>;
@@ -157,8 +163,7 @@ export class PlaybackSyncService {
     if (action === "lease") {
       if (fence !== this.audioFence) throw new Error("PLAYBACK_LEASE_EXPIRED");
       const state = response.state;
-      if (!this.isLocal(state) || state.leaseUntilMs === null || state.ownerEpoch !== this.current.state?.ownerEpoch ||
-          (this.current.state && isNewerSequence(this.current.state, state))) throw new Error("PLAYBACK_STALE_STATE");
+      if (!this.isLocal(state) || state.leaseUntilMs === null || state.ownerEpoch !== this.current.state?.ownerEpoch) throw new Error("PLAYBACK_STALE_STATE");
       // Start at send time: charge the entire round trip and a safety margin.
       const deadline = sentAt + state.leaseUntilMs - response.serverMs - PLAYBACK_AUDIO_STOP_TIMEOUT_MS;
       if (deadline <= receivedAt) throw new Error("PLAYBACK_LEASE_EXPIRED");
@@ -178,21 +183,50 @@ export class PlaybackSyncService {
     this.renewTimer = this.time.schedule(() => {
       this.renewTimer = null;
       const epoch = this.current.state?.ownerEpoch;
-      if (epoch !== undefined) void this.request("lease", { epoch }).catch((error) => this.fail(error, generation));
+      // Lease renewal cannot wait behind a slow audio load or queued controls.
+      if (epoch !== undefined) void this.call("lease", { epoch }, generation, false).then((response) => {
+        if (generation !== this.generation) return;
+        if (isNewerSequence(response.state, this.current.state)) this.onEvent({ event: "state", payload: response.state }, generation);
+      }).catch((error) => {
+        if (generation !== this.generation) return;
+        console.warn("[GAAN] playback lease renewal failed:", playbackError(error));
+        return this.fail(error, generation);
+      });
     }, 4000);
   }
 
-  async request(action: PlaybackAction, payload: Record<string, unknown> = {}): Promise<PlaybackResponse> {
+  private requestWithPayload(action: PlaybackAction, payload: () => Record<string, unknown>): Promise<PlaybackResponse> {
     const generation = this.generation;
-    try {
-      const response = await this.call(action, payload, generation, false);
-      await this.enqueue(response, generation);
-      for (const receipt of [...response.commands, ...(response.command ? [response.command] : [])]) this.emitReceipt(receipt);
-      return response;
-    } catch (error) {
-      if (playbackError(error) !== "PLAYBACK_LEASE_BLOCKED") await this.fail(error, generation);
-      throw error;
-    }
+    const task = this.applying.then(async () => {
+      this.valid(generation);
+      try {
+        let response: PlaybackResponse;
+        try {
+          response = await this.call(action, payload(), generation, false);
+        } catch (error) {
+          if (!stateConflict(error)) throw error;
+          if (playbackError(error) === "PLAYBACK_NOT_OWNER") await this.silence();
+          console.warn(`[GAAN] playback ${action} superseded; refreshing:`, playbackError(error));
+          response = await this.call("get", {}, generation, false);
+          await this.applyLatest(response, generation);
+          if (action === "publish" || action === "lease" || action === "get") return response;
+          throw error;
+        }
+        await this.applyLatest(response, generation);
+        for (const receipt of [...response.commands, ...(response.command ? [response.command] : [])]) this.emitReceipt(receipt);
+        return response;
+      } catch (error) {
+        console.warn(`[GAAN] playback ${action} failed:`, playbackError(error));
+        if (!stateConflict(error) && playbackError(error) !== "PLAYBACK_LEASE_BLOCKED") await this.fail(error, generation);
+        throw error;
+      }
+    });
+    this.applying = task.then(() => undefined, () => undefined);
+    return task;
+  }
+
+  request(action: PlaybackAction, payload: Record<string, unknown> = {}): Promise<PlaybackResponse> {
+    return this.requestWithPayload(action, () => payload);
   }
 
   async claim(snapshot = this.audio.snapshot()): Promise<PlaybackResponse> {
@@ -229,16 +263,25 @@ export class PlaybackSyncService {
     if (event.event === "state" && this.current.state && isNewerSequence(this.current.state, event.payload)) return;
     // Broadcasts are hints. Read the matching state, queue revision and receipts together.
     if (!this.refreshTask) {
-      const task = this.request("get").then(() => undefined).catch((error) => this.fail(error, generation));
+      const task = this.request("get").then(() => undefined).catch((error) => {
+        console.warn("[GAAN] playback refresh failed:", playbackError(error));
+      });
       this.refreshTask = task;
       void task.finally(() => { if (this.refreshTask === task) this.refreshTask = null; });
     }
   }
 
-  private enqueue(response: PlaybackResponse, generation: number): Promise<void> {
-    const next = this.applying.then(() => this.applyResponse(response, generation));
-    this.applying = next.catch((error) => this.fail(error, generation));
-    return next;
+  private async applyLatest(response: PlaybackResponse, generation: number): Promise<void> {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        await this.applyResponse(response, generation);
+        return;
+      } catch (error) {
+        if (!stateConflict(error) || attempt >= 2) throw error;
+        console.warn("[GAAN] playback state changed while applying; refreshing:", playbackError(error));
+        response = await this.call("get", {}, generation, false);
+      }
+    }
   }
 
   private async snapshotFor(state: PlaybackState, generation: number): Promise<PlaybackSnapshot> {
@@ -285,7 +328,7 @@ export class PlaybackSyncService {
         }
       }
       let state = response.state;
-      this.emit({ state, devices: response.devices, phase: "connected", error: this.current.error });
+      this.emit({ state, devices: response.devices, phase: "connected", error: null });
       if (!this.isLocal(state) && !lostOwner) await this.silence();
       else if (this.silenceTask) await this.silenceTask;
       this.valid(generation);
@@ -301,7 +344,11 @@ export class PlaybackSyncService {
       }
       const snapshot = await this.snapshotFor(state, generation);
       this.valid(generation);
-      const applied = await this.audio.applyState(state, this.current.hasLease && this.isLocal(state), snapshot);
+      const forceSeek = [...response.commands, ...(response.command ? [response.command] : [])].some((receipt) =>
+        receipt.type === "seek" && receipt.status === "pending" && receipt.targetDeviceId === this.current.deviceId &&
+        receipt.targetInstanceId === this.current.instanceId && receipt.ownerEpoch === state.ownerEpoch && receipt.seq === state.seq
+      );
+      const applied = await this.audio.applyState(state, this.current.hasLease && this.isLocal(state), snapshot, forceSeek);
       if (this.silenceTask) await this.silenceTask;
       this.valid(generation);
       if (applied === false || !this.current.hasLease) return;
@@ -313,6 +360,10 @@ export class PlaybackSyncService {
         if (this.applied.size > 200) this.applied.delete(this.applied.values().next().value ?? "");
       }
     } catch (error) {
+      if (stateConflict(error)) {
+        if (playbackError(error) === "PLAYBACK_NOT_OWNER") await this.silence();
+        throw error;
+      }
       let failure = error;
       try { await this.silence(); } catch (stopError) { failure = stopError; }
       this.valid(generation);
@@ -353,10 +404,10 @@ export class PlaybackSyncService {
   }
 
   publish(): Promise<PlaybackResponse> {
-    const state = this.current.state;
-    if (!state || !this.current.hasLease || this.leaseDeadline <= this.time.now()) return Promise.reject(new Error("PLAYBACK_LEASE_BLOCKED"));
-    return this.request("publish", {
-      epoch: state.ownerEpoch, expectedSeq: state.seq, queueRevision: state.queueRevision, snapshot: this.audio.publishSnapshot(),
+    return this.requestWithPayload("publish", () => {
+      const state = this.current.state;
+      if (!state || !this.current.hasLease || this.leaseDeadline <= this.time.now()) throw new Error("PLAYBACK_LEASE_BLOCKED");
+      return { epoch: state.ownerEpoch, expectedSeq: state.seq, queueRevision: state.queueRevision, snapshot: this.audio.publishSnapshot() };
     });
   }
 }

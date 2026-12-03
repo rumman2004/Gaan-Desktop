@@ -25,7 +25,7 @@ const FETCH_TIMEOUT_MS = 15_000;
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 const REQUEST_KEY = "O43z0dpjhgX20SCx4KAo";
-const GOOG_API_KEY = "AIzaSyDyT5W0Jh49F30Pqqtyfdf7pDLFKLJoAnw";
+const YOUTUBE_API_KEY = process.env.GAAN_YOUTUBE_API_KEY ?? "";
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const TOKEN_TTL_MS = 3 * 60 * 60 * 1000;
 
@@ -79,7 +79,7 @@ function ensureDom(): void {
 function waaHeaders(): Record<string, string> {
   return {
     "content-type": "application/json+protobuf",
-    "x-goog-api-key": GOOG_API_KEY,
+    "x-goog-api-key": YOUTUBE_API_KEY,
     "x-user-agent": "grpc-web-javascript/0.1",
     "user-agent": UA,
   };
@@ -263,6 +263,9 @@ async function mintWithChallenge(challenge: ChallengeData, visitorData: string):
 }
 
 async function mint(visitorData: string): Promise<MintedToken> {
+  if (!YOUTUBE_API_KEY.trim()) {
+    throw new Error("PO-token generation requires GAAN_YOUTUBE_API_KEY from the build environment");
+  }
   const challenge = (await fetchChallengeFromHomepage()) ?? (await fetchChallengeFromAttGet());
   if (!challenge) throw new Error("Could not obtain a BotGuard challenge");
   try {

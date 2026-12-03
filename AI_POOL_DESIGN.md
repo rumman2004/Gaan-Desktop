@@ -18,8 +18,8 @@ schema but are unused by clients. Before publishing SQL key-entry instructions,
 verify the actual `ai_pool_add_provider` signature and its service-role guard;
 never guess an invocation or insert plaintext into `ai_providers`.
 
-The design below is being revised to this decision. Any remaining references to
-`ai-admin` or admin UI are superseded and must not be implemented.
+Any earlier proposal for admin UI, `ai-admin`, client key management, or a
+tagging progress card is superseded and must not be implemented.
 
 The target is a server-side, database-backed provider pool shared by the
 Electron desktop client and the React Native mobile client. Provider credentials
@@ -44,17 +44,20 @@ or `playback_request` / `playback_topic_ok`.
   exists; it is a distinct older `1.0.0` tree with its own local modification.
   Do not silently substitute it for `Gaan IOS`.
 
-The selected mobile tree is on `wip/native-fencing` and has no Git `origin`.
+At the original audit, the selected mobile tree was on `wip/native-fencing`
+without a remote. The owner has since pushed it to the private
+`rumman2004/Gaan-Rebuild` repository; `wip/native-fencing` matches its remote.
 The current `HEAD` and index contain no `modules/**/.gradle/**` paths; the
-local cache remains ignored by `.gitignore`. Other pre-existing Mobile
-worktree changes are unrelated and must be preserved. No remote was added.
+local cache remains ignored by `.gitignore`.
 
 ### Existing AI behavior and migration risks
 
 - At audit time, desktop `src/lib/aiRecs.ts` and mobile
-  `src/services/aiRecs.ts` called provider HTTP APIs directly. Their remaining
-  direct-provider request code is not yet migrated to Edge Functions. Provider
-  key Settings inputs and build-time key defaults have since been removed.
+  `src/services/aiRecs.ts` called provider HTTP APIs directly. Those requests
+  and provider credential reads have now been removed. The shared-pool Edge
+  Functions and their authenticated client transport are not implemented yet,
+  so AI requests remain disabled; deterministic recommendation and queue
+  fallbacks stay active.
 - The legacy Desktop settings fields were previously initialized from
   environment variables, and release workflows passed provider secrets to
   build steps. Mobile `app.config.ts` and `src/utils/config.ts` previously
@@ -110,29 +113,34 @@ Mobile read/write/sync paths:
 The client protection is now implemented locally:
 
 - Desktop [`src/lib/settingsPrivacy.ts`](./src/lib/settingsPrivacy.ts) defines
-  the six-field exclusion. `src/stores/settings.ts` strips them during store
-  hydration migration and persistence; `electron/cloud-payload.ts` and
+  the legacy credential and provider-preference exclusions.
+  `src/stores/settings.ts` strips them during store hydration migration and
+  persistence; `electron/cloud-payload.ts` and
   `electron/sync.ts` filter outgoing settings; `electron/sync-merge.ts`
   filters downloaded settings; `electron/persist.ts` scrubs legacy settings
   backup files; `electron/backup-transfer.ts` uses a settings allowlist that
   does not include credentials. `src/views/SettingsView.tsx` no longer offers
-  provider-key inputs.
+  provider credentials, provider selection, or client model/base-URL controls.
 - Mobile `Gaan IOS/src/utils/settingsPrivacy.ts` defines the same exclusion.
   `src/store/settings.ts` strips during hydration
   and persistence; `src/utils/cloudPayload.ts` and
   `src/services/storage.ts` filter outgoing settings; `src/utils/syncMerge.ts`
   filters downloaded settings; `src/services/storage.ts` also scrubs the local
   settings backup; `src/utils/backupTransfer.ts` uses a settings allowlist.
-  `src/screens/SettingsScreen.tsx` no longer offers provider-key inputs.
+  `src/screens/SettingsScreen.tsx` no longer offers provider credentials,
+  provider selection, or client model/base-URL controls.
 - Desktop `tests/merge.test.mjs` and Mobile
   `__tests__/settingsPrivacy.test.ts` cover sync sanitization while preserving
   unrelated settings. `tests/ai-pool-sql.test.mjs` covers the database scrub,
   repeat application, and legacy-client write trigger.
 
-The AI recommendation modules still contain direct-provider request code for
-compatibility, but there are no longer UI/env paths that provide credentials.
-Those calls must be moved behind the future Edge Function client before the
-shared pool is enabled.
+Both Home curators now construct only a compact request shape: up to 12
+artist names with coarse affinity labels, no more than 8 genres, coarse time
+period, and optional language preference. The current taste profile has no
+trusted genre aggregation, so its genre list is empty. Raw history, liked
+tracks, track IDs, hidden IDs, exact counts, playlist names, and account
+identity are not included. Requests are not sent until authenticated Edge
+Function clients exist.
 
 **Rotation is required before using the pool.** Every provider key ever saved
 in app Settings must be revoked and replaced at its provider. Database
@@ -189,6 +197,12 @@ Mobile also removes them from its local settings backup.
   playlist names, user/account/device IDs, email, and other identifiers. Do not
   log or persist the summary or prompt. When the setting is off or AI is
   unavailable, keep recommendations local/deterministic.
+  The owner chose to keep `aiHomeRecs` enabled by default, with disclosure
+  before data is sent. The setting alone is not consent: block the first
+  request until the user sees and acknowledges a clear notice that the compact
+  summary is sent to GAAN's service and its configured AI provider. Declining
+  must preserve the non-AI Home feed. Until that gate and the shared service
+  exist, client AI requests remain unavailable.
 - Neither repository has local Edge Function implementations for
   `tag-tracks`, `reco-labels`, or `smart-playlist`. Migration 0008
   now defines private `track_tags` and `tag_queue` schema support; no
@@ -451,6 +465,8 @@ Quality guardrails:
   when `settings.aiHomeRecs` is enabled. Never send raw recent/liked/history
   lists, track IDs, timestamps, exact counts, account identifiers, or playlist
   names. If no summary or provider is available, preserve the non-AI Home feed.
+  Before the first request, require acknowledgement of the data-use disclosure;
+  a default-on setting does not replace this gate.
 
 Validate strict JSON against per-feature schemas and allowed vocabularies before
 returning or persisting any output. Permit one bounded retry for invalid JSON

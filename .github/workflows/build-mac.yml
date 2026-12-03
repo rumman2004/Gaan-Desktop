@@ -57,6 +57,7 @@ jobs:
           # GAAN_RELEASE makes the build fail rather than ship without accounts.
           GAAN_SUPABASE_URL: ${{ secrets.GAAN_SUPABASE_URL }}
           GAAN_SUPABASE_KEY: ${{ secrets.GAAN_SUPABASE_KEY }}
+          GAAN_YOUTUBE_API_KEY: ${{ secrets.GAAN_YOUTUBE_API_KEY }}
           GAAN_RELEASE: "1"
 
       - name: Package ZIP installers (guaranteed)

@@ -12,7 +12,7 @@ export const THEME_LABELS: Record<ThemeMode, string> = {
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { storage } from "../lib/persist";
-import { stripLegacyAiKeyFields } from "../lib/settingsPrivacy";
+import { stripRemovedAiSettings } from "../lib/settingsPrivacy";
 import type { MatchLanguage } from "../../electron/track-match";
 
 export type StreamQuality = "low" | "medium" | "high" | "lossless";
@@ -41,11 +41,6 @@ export const STREAM_QUALITY_LABEL: Record<StreamQuality, string> = {
   high: "High",
   lossless: "Lossless",
 };
-
-export const ENV_NVIDIA_MODEL = ((import.meta.env?.VITE_NVIDIA_MODEL || import.meta.env?.NVIDIA_MODEL || "meta/llama-3.3-70b-instruct") as string).trim();
-export const ENV_OPENROUTER_MODEL = ((import.meta.env?.VITE_OPENROUTER_MODEL || import.meta.env?.OPENROUTER_MODEL || "openrouter/free") as string).trim();
-export const ENV_OPENAI_BASE = ((import.meta.env?.VITE_OPENAI_BASE_URL || import.meta.env?.OPENAI_BASE_URL || "https://api.xingchiapi.com/v1") as string).trim();
-export const ENV_OPENAI_MODEL = ((import.meta.env?.VITE_OPENAI_MODEL || import.meta.env?.OPENAI_MODEL || "gpt-6.1-sol") as string).trim();
 
 export const DOWNLOAD_QUALITY_LABEL: Record<DownloadQuality, string> = {
   standard: "Standard",
@@ -104,17 +99,6 @@ interface SettingsState {
   filterNonMusicAudio: boolean;
 
   /* AI Recommendations & Smart Shuffle */
-  aiProvider: "auto" | "gemini" | "nvidia" | "openrouter" | "groq" | "cohere" | "openai";
-  geminiApiKey: string;
-  nvidiaApiKey: string;
-  nvidiaModel: string;
-  openrouterApiKey: string;
-  openrouterModel: string;
-  groqApiKey: string;
-  cohereApiKey: string;
-  openaiApiKey: string;
-  openaiBaseUrl: string;
-  openaiModel: string;
   aiHomeRecs: boolean;
   aiSmartShuffle: boolean;
 
@@ -155,11 +139,6 @@ interface SettingsState {
   setLyricsOffset(seconds: number): void;
   setLocalMusicFolder(v: string | null): void;
   setFilterNonMusicAudio(v: boolean): void;
-  setAiProvider(provider: "auto" | "gemini" | "nvidia" | "openrouter" | "groq" | "cohere" | "openai"): void;
-  setNvidiaModel(model: string): void;
-  setOpenrouterModel(model: string): void;
-  setOpenaiBaseUrl(url: string): void;
-  setOpenaiModel(model: string): void;
   setAiHomeRecs(v: boolean): void;
   setAiSmartShuffle(v: boolean): void;
   setDontRepeatSuggestions(v: boolean): void;
@@ -205,17 +184,6 @@ export const useSettings = create<SettingsState>()(
       localMusicFolder: null,
       filterNonMusicAudio: true,
 
-      aiProvider: "auto",
-      geminiApiKey: "",
-      nvidiaApiKey: "",
-      nvidiaModel: ENV_NVIDIA_MODEL,
-      openrouterApiKey: "",
-      openrouterModel: ENV_OPENROUTER_MODEL,
-      groqApiKey: "",
-      cohereApiKey: "",
-      openaiApiKey: "",
-      openaiBaseUrl: ENV_OPENAI_BASE,
-      openaiModel: ENV_OPENAI_MODEL,
       aiHomeRecs: true,
       aiSmartShuffle: true,
 
@@ -261,11 +229,6 @@ export const useSettings = create<SettingsState>()(
       setLyricsOffset: (seconds) => set({ lyricsOffset: Math.round(Math.min(3, Math.max(-3, seconds)) * 20) / 20 }),
       setLocalMusicFolder: (localMusicFolder) => set({ localMusicFolder }),
       setFilterNonMusicAudio: (filterNonMusicAudio) => set({ filterNonMusicAudio }),
-      setAiProvider: (aiProvider) => set({ aiProvider }),
-      setNvidiaModel: (nvidiaModel) => set({ nvidiaModel: nvidiaModel.trim() }),
-      setOpenrouterModel: (openrouterModel) => set({ openrouterModel: openrouterModel.trim() }),
-      setOpenaiBaseUrl: (openaiBaseUrl) => set({ openaiBaseUrl: openaiBaseUrl.trim() }),
-      setOpenaiModel: (openaiModel) => set({ openaiModel: openaiModel.trim() }),
       setAiHomeRecs: (aiHomeRecs) => set({ aiHomeRecs }),
       setAiSmartShuffle: (aiSmartShuffle) => set({ aiSmartShuffle }),
       setDontRepeatSuggestions: (dontRepeatSuggestions) => set({ dontRepeatSuggestions }),
@@ -274,9 +237,9 @@ export const useSettings = create<SettingsState>()(
     }),
     {
       name: "settings",
-      version: 2,
-      migrate: (persistedState) => stripLegacyAiKeyFields(persistedState as SettingsState),
-      partialize: (state) => stripLegacyAiKeyFields(state),
+      version: 3,
+      migrate: (persistedState) => stripRemovedAiSettings(persistedState as SettingsState),
+      partialize: (state) => stripRemovedAiSettings(state),
       storage: createJSONStorage(() => storage),
     }
   )

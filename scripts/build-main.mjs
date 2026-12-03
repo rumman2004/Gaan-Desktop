@@ -14,12 +14,20 @@ try {
 }
 const url = process.env.GAAN_SUPABASE_URL ?? "";
 const key = process.env.GAAN_SUPABASE_KEY ?? "";
+const youtubeApiKey = process.env.GAAN_YOUTUBE_API_KEY ?? "";
 if (!url || !key) {
   if (process.env.GAAN_RELEASE === "1") {
     console.error("Release build without GAAN_SUPABASE_URL / GAAN_SUPABASE_KEY: accounts would be off. Add them to .env (or CI secrets).");
     process.exit(1);
   }
   console.warn("[build-main] No Supabase project set (.env): this build runs guest-only.");
+}
+if (!youtubeApiKey) {
+  if (process.env.GAAN_RELEASE === "1") {
+    console.error("Release build without GAAN_YOUTUBE_API_KEY: PO-token generation would be unavailable. Add the restricted key to .env (or CI secrets).");
+    process.exit(1);
+  }
+  console.warn("[build-main] No restricted YouTube API key set (.env): PO-token generation is unavailable.");
 }
 
 await build({
@@ -32,6 +40,7 @@ await build({
   define: {
     "process.env.GAAN_SUPABASE_URL": JSON.stringify(url),
     "process.env.GAAN_SUPABASE_KEY": JSON.stringify(key),
+    "process.env.GAAN_YOUTUBE_API_KEY": JSON.stringify(youtubeApiKey),
   },
   logLevel: "warning",
 });

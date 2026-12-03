@@ -59,9 +59,8 @@ GAAN is a modern desktop music player for Windows and macOS, built with Electron
   </tr>
 </table>
 
-### Settings & AI Provider Cascade
-![GAAN AI and smart recommendations settings with provider dropdown and API configuration](docs/screenshots/settings.jpg)
-*Configure your AI providers (Groq LPU, Gemini Flash, Cohere Command-R, Custom OpenAI / xingchiapi gateway) or let Auto Cascade pick the fastest available model.*
+### Settings & Recommendations
+Recommendation settings use the available local and free fallbacks. Provider API-key entry is not enabled in the current app; do not add provider keys to Settings or `.env`. See the [AI provider runbook](./AI_POOL_RUNBOOK.md) for the planned server-side setup and key-handling guidance.
 
 ### Appearance & Theme Customizer
 ![GAAN appearance settings showing clean theme dropdown with Lucide icons](docs/screenshots/settings-appearance.jpg)
@@ -186,6 +185,11 @@ To build and publish releases via GitHub Actions, add these repository secrets u
 
 - `GAAN_SUPABASE_URL` — Supabase backend endpoint
 - `GAAN_SUPABASE_KEY` — Supabase public client key
+- `GAAN_YOUTUBE_API_KEY` — restricted public-client key for YouTube PO-token requests
+
+Both installer workflows are enabled for version-tag pushes and manual runs.
+Running them manually without a tag uploads build artifacts without publishing
+a release.
 
 AI provider credentials are not build-time or client settings. Do not add
 provider keys to GitHub Actions secrets, `.env`, or app Settings. Previously
