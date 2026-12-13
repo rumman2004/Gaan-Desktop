@@ -7,6 +7,8 @@
 import { useState } from "react";
 import { Copy, Crown, LogOut, MoreHorizontal, PanelRightClose, Users, X } from "lucide-react";
 import { Btn, IconBtn, Switch } from "./primitives";
+import { avatarPublicUrl } from "../lib/avatar";
+import { SUPABASE_PROJECT_REF, SUPABASE_URL } from "../lib/config";
 import { joinRoom, leaveRoom, startRoom } from "../lib/rooms";
 import { inviteLink, roomCodeIn } from "../lib/roomSync";
 import { useSession } from "../lib/session";
@@ -131,13 +133,25 @@ function InRoom({ view }: { view: RoomView }) {
           {s.members.map((m) => {
             const away = now - m.lastSeenMs > AWAY_MS;
             const me = m.userId === view.me;
+            const memberUrl = avatarPublicUrl(SUPABASE_URL || `https://${SUPABASE_PROJECT_REF}.supabase.co`, m.avatarPath, m.avatarUpdatedAt);
             return (
               <li key={m.userId} className="group flex items-center gap-3 px-2 py-1.5 rounded-lg hover:bg-ink-hi/[0.04]">
                 <span
                   aria-hidden
-                  className={`w-8 h-8 rounded-full grid place-items-center text-[13px] font-bold uppercase ${away ? "bg-ink-hi/[0.05] text-ink-hi/40" : "bg-ink-hi/[0.12] text-ink-hi"}`}
+                  className={`w-8 h-8 rounded-full overflow-hidden grid place-items-center text-[13px] font-bold uppercase ${away ? "bg-ink-hi/[0.05] text-ink-hi/40" : "bg-ink-hi/[0.12] text-ink-hi"}`}
                 >
-                  {m.name.slice(0, 1)}
+                  {memberUrl ? (
+                    <img
+                      src={memberUrl}
+                      alt=""
+                      className={`w-full h-full object-cover ${away ? "opacity-50" : ""}`}
+                      onError={(e) => {
+                        e.currentTarget.style.display = "none";
+                      }}
+                    />
+                  ) : (
+                    m.name.slice(0, 1)
+                  )}
                 </span>
                 <span className="flex-1 min-w-0">
                   <span className={`block text-[14px] font-semibold truncate ${away ? "text-ink-hi/50" : "text-ink-hi"}`}>

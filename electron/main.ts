@@ -1062,6 +1062,19 @@ function registerIpc(): void {
   ipc.handle("auth:setUsername", (_e, username: string, displayName: unknown) => auth.setUsername(username, text(displayName)));
   ipc.handle("auth:skipUsername", (_e, displayName: unknown) => auth.skipUsernameClaim(text(displayName)));
   ipc.handle("auth:setDisplayName", (_e, name: unknown) => auth.setDisplayName(text(name) ?? ""));
+  ipc.handle("auth:setAvatar", async (_e, bytes: unknown, contentType: unknown) => {
+    const raw = bytes instanceof Uint8Array ? bytes : ArrayBuffer.isView(bytes) ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) : null;
+    if (!raw || raw.byteLength <= 0 || raw.byteLength > 2 * 1024 * 1024) throw new Error("Profile picture must be under 2 MB.");
+    if (contentType !== "image/jpeg" && contentType !== "image/webp") throw new Error("Profile picture must be JPEG or WebP.");
+    const info = await auth.setAvatar(raw, contentType);
+    emitAuthChanged();
+    return info;
+  });
+  ipc.handle("auth:removeAvatar", async () => {
+    const info = await auth.removeAvatar();
+    emitAuthChanged();
+    return info;
+  });
   ipc.handle("auth:signOut", () => transition.serializeData(async () => {
     await persist.drainWrites();
     await sync.syncNowExclusive().catch((err) => {

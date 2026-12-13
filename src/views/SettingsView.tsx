@@ -85,7 +85,9 @@ import { Switch } from "../components/primitives";
 import { useUI, type MenuItem } from "../stores/ui";
 import { EQ_BANDS, listOutputDevices } from "../lib/audio";
 import type { OutputDeviceChoice } from "../lib/audio-output";
-import { avatarFor } from "../lib/avatar";
+import { avatarFor, avatarPublicUrl } from "../lib/avatar";
+import { SUPABASE_PROJECT_REF, SUPABASE_URL } from "../lib/config";
+import { AvatarCropModal } from "../components/AvatarCropModal";
 import { wallCovers } from "../lib/collection";
 import { upgradeArtwork } from "../lib/artwork";
 import { EQ_RANGE, eqY } from "../lib/eqScale";
@@ -436,6 +438,9 @@ function AccountPane() {
   const session = useSession();
   const [status, setStatus] = useState<{ lastSyncAt: number | null; state: SyncState; lastError: string | null } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [cropFile, setCropFile] = useState<File | null>(null);
+  const [avatarError, setAvatarError] = useState<string | null>(null);
+  const [avatarBusy, setAvatarBusy] = useState(false);
 
   // Keep the sync line honest: poll while mounted (cheap local IPC), and after every mode change.
   useEffect(() => {
@@ -526,6 +531,22 @@ function AccountPane() {
     });
   };
 
+  const removePhoto = async (): Promise<void> => {
+    setAvatarBusy(true);
+    setAvatarError(null);
+    try {
+      await window.GAAN?.authRemoveAvatar();
+      await useSession.getState().refresh();
+      toast("Profile picture removed", "success");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Could not remove profile picture";
+      setAvatarError(msg);
+      toast(msg, "error");
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
+
   // Guests upgrade by re-running onboarding; their local data stays and merges into the account on
   // the first sync.
   const join = async (): Promise<void> => {
@@ -559,7 +580,28 @@ function AccountPane() {
 
   return (
     <>
-      <IdentityCard sync={sync} onEditName={changeDisplayName} onChangeUsername={changeUsername} />
+      <IdentityCard
+        sync={sync}
+        onEditName={changeDisplayName}
+        onChangeUsername={changeUsername}
+        onPickAvatarFile={(f) => {
+          setAvatarError(null);
+          setCropFile(f);
+        }}
+        onRemoveAvatar={() => void removePhoto()}
+        avatarBusy={avatarBusy}
+        avatarError={avatarError}
+      />
+      {cropFile && (
+        <AvatarCropModal
+          file={cropFile}
+          onClose={() => setCropFile(null)}
+          onSaved={() => {
+            void useSession.getState().refresh();
+            toast("Profile picture updated", "success");
+          }}
+        />
+      )}
       {signedIn ? (
         <Group title="Backup">
           <Row
@@ -624,12 +666,23 @@ function IdentityCard({
   sync,
   onEditName,
   onChangeUsername,
+  onPickAvatarFile,
+  onRemoveAvatar,
+  avatarBusy,
+  avatarError,
 }: {
   sync: { text: string; tone: "good" | "busy" | "bad" | "local" };
   onEditName: () => void;
   onChangeUsername: () => void;
+  onPickAvatarFile: (file: File) => void;
+  onRemoveAvatar: () => void;
+  avatarBusy: boolean;
+  avatarError: string | null;
 }) {
   const session = useSession();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+  const [imgFailed, setImgFailed] = useState(false);
   const liked = useLibrary((s) => s.liked);
   const history = useLibrary((s) => s.history);
   const covers = useMemo(() => wallCovers([...liked, ...history].map((t) => upgradeArtwork(t.thumb)), 36), [liked, history]);
@@ -637,9 +690,38 @@ function IdentityCard({
   const shown = shownName(session);
   const name = shown ?? (signedIn ? "Account" : session.mode === "guest" ? "Guest" : "No account");
   const { color, letter } = avatarFor(session.mode, session.username, shown);
+  const baseSupabaseUrl = SUPABASE_URL || `https://${SUPABASE_PROJECT_REF}.supabase.co`;
+  const avatarUrl = signedIn ? avatarPublicUrl(baseSupabaseUrl, session.avatarPath, session.avatarUpdatedAt) : null;
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [avatarUrl]);
+
   return (
     <section data-setting-group className="st-group">
-      <div data-setting-row className="st-id">
+      <div
+        data-setting-row
+        className={`st-id ${dragOver ? "ring-2 ring-accent/70" : ""}`}
+        onDragOver={
+          signedIn
+            ? (e) => {
+                e.preventDefault();
+                setDragOver(true);
+              }
+            : undefined
+        }
+        onDragLeave={signedIn ? () => setDragOver(false) : undefined}
+        onDrop={
+          signedIn
+            ? (e) => {
+                e.preventDefault();
+                setDragOver(false);
+                const dropped = e.dataTransfer.files?.[0];
+                if (dropped) onPickAvatarFile(dropped);
+              }
+            : undefined
+        }
+      >
         {covers.length > 0 && (
           <div aria-hidden className="st-id-wall">
             {[0, 1, 2].map((r) => {
@@ -658,8 +740,17 @@ function IdentityCard({
             })}
           </div>
         )}
-        <span aria-hidden className="st-id-avatar" style={{ backgroundColor: color }}>
-          {letter}
+        <span aria-hidden={!avatarUrl || imgFailed} className="st-id-avatar" style={{ backgroundColor: color }}>
+          {avatarUrl && !imgFailed ? (
+            <img
+              src={avatarUrl}
+              alt={`${name}'s profile picture`}
+              className="w-full h-full object-cover"
+              onError={() => setImgFailed(true)}
+            />
+          ) : (
+            letter
+          )}
         </span>
         <div className="st-id-text">
           <div className="st-id-name">
@@ -670,8 +761,40 @@ function IdentityCard({
           {/* The username shows here only: everywhere else it's the display name. */}
           {signedIn && <div className="st-id-user">@{session.username ?? ""}</div>}
           <div className={`st-id-sync is-${sync.tone}`}>{sync.text}</div>
+          {avatarError && (
+            <div className="mt-1 flex items-center gap-2 text-[12px] text-red-400">
+              <span>{avatarError}</span>
+              <button type="button" className="underline hover:text-ink-hi" onClick={onRemoveAvatar} disabled={avatarBusy}>
+                Retry
+              </button>
+            </div>
+          )}
         </div>
         <div className="st-id-actions">
+          {signedIn && (
+            <>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="hidden"
+                aria-label="Choose profile picture file"
+                onChange={(e) => {
+                  const chosen = e.target.files?.[0];
+                  e.target.value = "";
+                  if (chosen) onPickAvatarFile(chosen);
+                }}
+              />
+              <Button disabled={avatarBusy} onClick={() => fileInputRef.current?.click()}>
+                Change photo
+              </Button>
+              {session.avatarPath && (
+                <Button disabled={avatarBusy} onClick={onRemoveAvatar}>
+                  {avatarBusy ? "Removing..." : "Remove photo"}
+                </Button>
+              )}
+            </>
+          )}
           {session.mode && <Button onClick={onEditName}>{session.displayName ? "Edit name" : "Add name"}</Button>}
           {signedIn && <Button onClick={onChangeUsername}>Change username</Button>}
         </div>

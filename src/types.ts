@@ -243,7 +243,7 @@ export interface RoomState {
   /** up next, at most 25 songs */
   queue: Track[];
   activity: { atMs: number; text: string }[];
-  members: { userId: string; name: string; lastSeenMs: number }[];
+  members: { userId: string; name: string; lastSeenMs: number; avatarPath?: string | null; avatarUpdatedAt?: number | null }[];
   /** bumps on every change; an update names the seq it was based on */
   seq: number;
 }

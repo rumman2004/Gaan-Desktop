@@ -2398,6 +2398,7 @@ html.noglass .chrome-glass {
   display: grid;
   place-items: center;
   border-radius: 50%;
+  overflow: hidden;
   font-size: 28px;
   font-weight: 600;
   line-height: 1;

@@ -69,7 +69,7 @@ test("a room's state is checked field by field", async () => {
     track: { id: "dQw4w9WgXcQ", title: "Song" }, positionMs: 1500, anchorMs: 1_793_000_000_000, playing: true,
     queue: [{ id: "dQw4w9WgXcQ" }, { id: "bad" }, ...Array.from({ length: 110 }, () => ({ id: "dQw4w9WgXcQ" }))],
     activity: [{ atMs: 1, text: "alice joined" }, { atMs: "x", text: "bad" }],
-    members: [{ userId: "u1", name: "alice", lastSeenMs: 5 }, { name: "no id" }],
+    members: [{ userId: "u1", name: "alice", lastSeenMs: 5 }, { userId: "u2", name: "bob", lastSeenMs: 6, avatarPath: "u2/avatar.jpg", avatarUpdatedAt: 1_793_000_000_050 }, { name: "no id" }],
     seq: 7, serverMs: 1_793_000_000_100, stale: true,
   };
   const s = roomState(raw);
@@ -77,7 +77,10 @@ test("a room's state is checked field by field", async () => {
   assert.equal(s.track.id, "dQw4w9WgXcQ");
   assert.equal(s.queue.length, 100, "bad songs dropped, capped at 100");
   assert.deepEqual(s.activity, [{ atMs: 1, text: "alice joined" }]);
-  assert.deepEqual(s.members, [{ userId: "u1", name: "alice", lastSeenMs: 5 }]);
+  assert.deepEqual(s.members, [
+    { userId: "u1", name: "alice", avatarPath: null, avatarUpdatedAt: null, lastSeenMs: 5 },
+    { userId: "u2", name: "bob", avatarPath: "u2/avatar.jpg", avatarUpdatedAt: 1_793_000_000_050, lastSeenMs: 6 },
+  ]);
   assert.equal("stale" in s, false);
   assert.equal(roomState({ ...raw, code: "abc234" }), null);
   assert.equal(roomState({ ...raw, positionMs: -1 }), null);

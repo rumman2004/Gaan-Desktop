@@ -230,6 +230,9 @@ const api = {
   authSetUsername: (username: string, displayName?: string) => ipcRenderer.invoke("auth:setUsername", username, displayName),
   authSkipUsername: (displayName?: string) => ipcRenderer.invoke("auth:skipUsername", displayName),
   authSetDisplayName: (name: string) => ipcRenderer.invoke("auth:setDisplayName", name),
+  authSetAvatar: (bytes: Uint8Array, contentType: "image/jpeg" | "image/webp") =>
+    ipcRenderer.invoke("auth:setAvatar", bytes, contentType),
+  authRemoveAvatar: () => ipcRenderer.invoke("auth:removeAvatar"),
   authSignOut: () => ipcRenderer.invoke("auth:signOut"),
   onAuthChanged: (cb: (info: { mode: string | null; userId: string | null; username: string | null; freshInstall?: boolean }) => void): (() => void) => {
     const listener = (_e: unknown, info: { mode: string | null; userId: string | null; username: string | null; freshInstall?: boolean }): void => cb(info);

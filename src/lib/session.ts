@@ -8,6 +8,8 @@ export interface SessionInfo {
   username: string | null;
   /** What people see (Rooms, the avatar). The username shows only in Settings. */
   displayName: string | null;
+  avatarPath?: string | null;
+  avatarUpdatedAt?: string | null;
   /** Offered as the display name on the sign-up screens: a guest's own, or a new Google account's. */
   suggestedDisplayName?: string;
   freshInstall: boolean;
@@ -25,6 +27,8 @@ export const useSession = create<SessionState>((set) => ({
   userId: null,
   username: null,
   displayName: null,
+  avatarPath: null,
+  avatarUpdatedAt: null,
   suggestedDisplayName: undefined,
   freshInstall: false,
   needsUsername: false,
@@ -37,6 +41,8 @@ export const useSession = create<SessionState>((set) => ({
         userId: info?.userId ?? null,
         username: info?.username ?? null,
         displayName: typeof info?.displayName === "string" ? info.displayName : null,
+        avatarPath: typeof info?.avatarPath === "string" ? info.avatarPath : null,
+        avatarUpdatedAt: typeof info?.avatarUpdatedAt === "string" ? info.avatarUpdatedAt : null,
         suggestedDisplayName: typeof info?.suggestedDisplayName === "string" ? info.suggestedDisplayName : undefined,
         freshInstall: info?.freshInstall === true,
         needsUsername: info?.needsUsername === true,

@@ -33,7 +33,8 @@ import { searchPageOnce } from "../lib/searchOnce";
 import { browseMenuItems, trackMenuItems } from "../lib/trackActions";
 import { shownName, useSession } from "../lib/session";
 import { isMac } from "../lib/platform";
-import { avatarFor } from "../lib/avatar";
+import { avatarFor, avatarPublicUrl } from "../lib/avatar";
+import { SUPABASE_PROJECT_REF, SUPABASE_URL } from "../lib/config";
 import { useUI } from "../stores/ui";
 import { usePlayer } from "../stores/player";
 import { useRecents } from "../stores/recents";
@@ -103,8 +104,19 @@ function Avatar({ onClick, active }: { onClick: () => void; active?: boolean }) 
   const mode = useSession((s) => s.mode);
   const username = useSession((s) => s.username);
   const displayName = useSession((s) => s.displayName);
+  const avatarPath = useSession((s) => s.avatarPath);
+  const avatarUpdatedAt = useSession((s) => s.avatarUpdatedAt);
+  const [imgFailed, setImgFailed] = useState(false);
   // The first letter of the display name (an account without one yet: its username's).
-  const { color, letter } = avatarFor(mode, username, shownName({ mode, username, displayName }));
+  const shown = shownName({ mode, username, displayName });
+  const { color, letter } = avatarFor(mode, username, shown);
+  const baseSupabaseUrl = SUPABASE_URL || `https://${SUPABASE_PROJECT_REF}.supabase.co`;
+  const avatarUrl = mode === "account" ? avatarPublicUrl(baseSupabaseUrl, avatarPath, avatarUpdatedAt) : null;
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [avatarUrl]);
+
   return (
     <button
       onClick={onClick}
@@ -115,10 +127,19 @@ function Avatar({ onClick, active }: { onClick: () => void; active?: boolean }) 
       }`}
     >
       <span
-        className="grid h-8 w-8 place-items-center rounded-full text-[15px] font-semibold leading-none text-black/85"
+        className="grid h-8 w-8 place-items-center overflow-hidden rounded-full text-[15px] font-semibold leading-none text-black/85"
         style={{ backgroundColor: color }}
       >
-        {letter}
+        {avatarUrl && !imgFailed ? (
+          <img
+            src={avatarUrl}
+            alt=""
+            className="h-full w-full object-cover"
+            onError={() => setImgFailed(true)}
+          />
+        ) : (
+          letter
+        )}
       </span>
     </button>
   );

@@ -27,6 +27,7 @@ import {
   passwordProblem,
   usernameProblem,
 } from "../src/lib/account-validators";
+import { AVATAR_BUCKET, AVATAR_MAX_BYTES, avatarObjectPath, isValidAvatarPath, type AvatarUploadMime } from "../src/lib/avatar";
 
 export type AuthMode = "guest" | "account";
 export interface LocalProfile {
@@ -37,6 +38,8 @@ export interface LocalProfile {
   pendingUsername?: boolean;
   /** What people see (Rooms, the avatar). An account's is kept on the server too (display_names). */
   displayName?: string;
+  avatarPath?: string | null;
+  avatarUpdatedAt?: string | null;
   /** Saved here while the server couldn't take it: sent at the next sync. */
   displayNamePending?: boolean;
   /** A new Google account's name (or the guest's, carried over), offered while it picks a username. */
@@ -49,6 +52,8 @@ export interface SessionInfo {
   userId: string | null;
   username: string | null;
   displayName?: string | null;
+  avatarPath?: string | null;
+  avatarUpdatedAt?: string | null;
   /** Offered as the display name: a guest's own as they create an account, or a new Google account's. */
   suggestedDisplayName?: string;
   /** True right after a reinstall (install dir marker missing, data kept). */
@@ -192,6 +197,8 @@ export function sessionInfo(): SessionInfo {
     userId: currentSession?.user?.id ?? profile.userId ?? null,
     username,
     displayName: profile.displayName ?? null,
+    avatarPath: profile.avatarPath ?? null,
+    avatarUpdatedAt: profile.avatarUpdatedAt ?? null,
     freshInstall,
     needsUsername: profile.pendingUsername === true,
     ...(profile.pendingUsername && profile.suggestedDisplayName ? { suggestedDisplayName: profile.suggestedDisplayName } : {}),
@@ -206,7 +213,7 @@ async function accountProfile(userId: string, patch: Partial<LocalProfile>): Pro
   carriedName = null;
   const same = readProfile()?.userId === userId;
   return writeProfile({
-    ...(same ? {} : { displayName: undefined, displayNamePending: undefined, suggestedDisplayName: undefined }),
+    ...(same ? {} : { displayName: undefined, avatarPath: undefined, avatarUpdatedAt: undefined, displayNamePending: undefined, suggestedDisplayName: undefined }),
     ...patch,
     mode: "account",
     userId,
@@ -287,13 +294,116 @@ export async function syncDisplayName(): Promise<boolean> {
       return false;
     }
     const remote = await fetchDisplayName(userId);
-    if ((remote ?? undefined) === profile.displayName) return false;
-    await patchAccount(userId, { displayName: remote ?? undefined });
-    return true;
+    let changed = false;
+    if ((remote ?? undefined) !== profile.displayName) {
+      await patchAccount(userId, { displayName: remote ?? undefined });
+      changed = true;
+    }
+    if (await syncProfileAvatar()) changed = true;
+    return changed;
   } catch (err) {
     console.warn("[GAAN] display name sync failed:", err instanceof Error ? err.message : err);
     return false;
   }
+}
+
+async function fetchProfileAvatar(userId: string): Promise<{ avatarPath: string | null; avatarUpdatedAt: string | null }> {
+  const { data, error } = await supabase()
+    .from("profiles")
+    .select("avatar_path, avatar_updated_at")
+    .eq("id", userId)
+    .maybeSingle();
+  if (error || !data) return { avatarPath: null, avatarUpdatedAt: null };
+  const row = data as { avatar_path?: unknown; avatar_updated_at?: unknown };
+  const avatarPath = typeof row.avatar_path === "string" && isValidAvatarPath(row.avatar_path, userId) ? row.avatar_path : null;
+  const avatarUpdatedAt = typeof row.avatar_updated_at === "string" ? row.avatar_updated_at : null;
+  return { avatarPath, avatarUpdatedAt };
+}
+
+export async function syncProfileAvatar(): Promise<boolean> {
+  const profile = readProfile();
+  const userId = authenticatedUserId();
+  if (profile?.mode !== "account" || !userId) return false;
+  try {
+    const remote = await fetchProfileAvatar(userId);
+    if ((remote.avatarPath ?? null) === (profile.avatarPath ?? null) &&
+        (remote.avatarUpdatedAt ?? null) === (profile.avatarUpdatedAt ?? null)) {
+      return false;
+    }
+    await patchAccount(userId, {
+      avatarPath: remote.avatarPath,
+      avatarUpdatedAt: remote.avatarUpdatedAt,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function setAvatar(bytes: Uint8Array, contentType: AvatarUploadMime): Promise<SessionInfo> {
+  const profile = readProfile();
+  const userId = authenticatedUserId();
+  if (profile?.mode !== "account" || !userId) {
+    throw new Error("Sign in to upload a profile picture.");
+  }
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength <= 0 || bytes.byteLength > AVATAR_MAX_BYTES) {
+    throw new Error("Profile picture must be between 1 byte and 2 MB.");
+  }
+  if (contentType !== "image/jpeg" && contentType !== "image/webp") {
+    throw new Error("Profile picture must be JPEG or WebP.");
+  }
+
+  const ext = contentType === "image/webp" ? "webp" : "jpg";
+  const path = avatarObjectPath(userId, ext);
+  const client = supabase();
+
+  const { error: uploadErr } = await client.storage.from(AVATAR_BUCKET).upload(path, bytes, {
+    contentType,
+    upsert: true,
+    cacheControl: "3600",
+  });
+  if (uploadErr) throw new Error(uploadErr.message || "Could not upload profile picture.");
+
+  // Clean up any stale alternative extension for this user cleanly.
+  const staleCandidates = (["jpg", "jpeg", "png", "webp"] as const)
+    .map((candidate) => `${userId}/avatar.${candidate}`)
+    .filter((candidate) => candidate !== path);
+  if (profile.avatarPath && profile.avatarPath !== path && !staleCandidates.includes(profile.avatarPath)) {
+    staleCandidates.push(profile.avatarPath);
+  }
+  void client.storage.from(AVATAR_BUCKET).remove(staleCandidates).catch(() => undefined);
+
+  const { data: rpcData, error: rpcErr } = await client.rpc("set_my_avatar", { path });
+  if (rpcErr) throw new Error(rpcErr.message || "Could not save profile picture.");
+
+  const rec = (rpcData ?? {}) as { avatarPath?: unknown; avatarUpdatedAt?: unknown };
+  const avatarPath = typeof rec.avatarPath === "string" ? rec.avatarPath : path;
+  const avatarUpdatedAt = typeof rec.avatarUpdatedAt === "string" ? rec.avatarUpdatedAt : new Date().toISOString();
+  await patchAccount(userId, { avatarPath, avatarUpdatedAt });
+  return sessionInfo();
+}
+
+export async function removeAvatar(): Promise<SessionInfo> {
+  const profile = readProfile();
+  const userId = authenticatedUserId();
+  if (profile?.mode !== "account" || !userId) {
+    throw new Error("Sign in to remove your profile picture.");
+  }
+  const client = supabase();
+  const candidates = ["jpg", "jpeg", "png", "webp"].map((ext) => `${userId}/avatar.${ext}`);
+  if (profile.avatarPath && !candidates.includes(profile.avatarPath)) {
+    candidates.push(profile.avatarPath);
+  }
+  const { error: rmErr } = await client.storage.from(AVATAR_BUCKET).remove(candidates);
+  if (rmErr) throw new Error(rmErr.message || "Could not delete profile picture.");
+
+  const { data: rpcData, error: rpcErr } = await client.rpc("clear_my_avatar");
+  if (rpcErr) throw new Error(rpcErr.message || "Could not clear profile picture.");
+
+  const rec = (rpcData ?? {}) as { avatarUpdatedAt?: unknown };
+  const avatarUpdatedAt = typeof rec.avatarUpdatedAt === "string" ? rec.avatarUpdatedAt : new Date().toISOString();
+  await patchAccount(userId, { avatarPath: null, avatarUpdatedAt });
+  return sessionInfo();
 }
 
 /**
