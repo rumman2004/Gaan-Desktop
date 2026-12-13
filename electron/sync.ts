@@ -31,8 +31,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 type SbClient = SupabaseClient<any, "public", any>;
 
-const PUSH_DEBOUNCE_MS = 10_000;
+const PUSH_DEBOUNCE_MS = 2_000;
 const RETRY_MS = 30_000;
+const LIVE_SYNC_POLL_MS = 15_000;
+const FOCUS_SYNC_MIN_GAP_MS = 4_000;
 
 let clientRef: (() => SbClient | null) | null = null;
 let notifyRestored: ((stores: string[], seq: number) => void) | null = null;
@@ -41,6 +43,9 @@ let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let lastSyncAt: number | null = null;
 let lastError: string | null = null;
 let syncing = false;
+let liveSyncTimer: ReturnType<typeof setInterval> | null = null;
+let lastRemoteCheckAt = 0;
+let checkingRemote = false;
 let restoreSeq = 0;
 let restoredStores: string[] = [];
 
@@ -618,4 +623,62 @@ export async function flushPending(): Promise<void> {
   } catch (err) {
     onSyncFailure(err);
   }
+}
+
+/** Lightweight timestamp check on `user_data`; pulls/merges only if another device updated a store. */
+export async function syncIfRemoteNewer(): Promise<boolean> {
+  const sbc = clientRef?.();
+  const userId = authenticatedUserId();
+  if (!sbc || !userId || syncing || checkingRemote) return false;
+  checkingRemote = true;
+  try {
+    const { data: rows, error } = await sbc
+      .from("user_data")
+      .select("store_name,updated_at")
+      .eq("user_id", userId);
+    if (error || !Array.isArray(rows)) return false;
+
+    const currentMeta = mergeSyncMeta(loadMeta(), meta);
+    const hasPendingLocal = SYNCED_STORES.some((name) => {
+      const m = currentMeta.stores[name];
+      return m != null && m.changedAt > m.syncedAt;
+    });
+    const hasNewerRemote = rows.some((row) => {
+      const name = String((row as { store_name?: unknown }).store_name ?? "");
+      if (!isSyncedStore(name)) return false;
+      const remoteAt = new Date(String((row as { updated_at?: unknown }).updated_at ?? "")).getTime();
+      const localSyncedAt = currentMeta.stores[name]?.syncedAt ?? 0;
+      return Number.isFinite(remoteAt) && remoteAt > localSyncedAt;
+    });
+
+    if (!hasPendingLocal && !hasNewerRemote) return false;
+    await syncNow();
+    return true;
+  } catch {
+    return false;
+  } finally {
+    checkingRemote = false;
+    lastRemoteCheckAt = Date.now();
+  }
+}
+
+export function triggerFocusSync(): void {
+  if (Date.now() - lastRemoteCheckAt < FOCUS_SYNC_MIN_GAP_MS) return;
+  void syncIfRemoteNewer();
+}
+
+export function startLiveSync(): void {
+  if (liveSyncTimer) return;
+  liveSyncTimer = setInterval(() => {
+    if (sessionInfo().mode === "account") {
+      void syncIfRemoteNewer();
+    }
+  }, LIVE_SYNC_POLL_MS);
+  liveSyncTimer.unref?.();
+}
+
+export function stopLiveSync(): void {
+  if (!liveSyncTimer) return;
+  clearInterval(liveSyncTimer);
+  liveSyncTimer = null;
 }

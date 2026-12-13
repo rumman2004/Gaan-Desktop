@@ -111,6 +111,7 @@ function startExit(): void {
   tray = null;
   mediaControls.stop();
   stats.flushSync();
+  sync.stopLiveSync();
   pip.savePipRect();
   // A download cut off by the quit leaves no partial file behind; it restarts from the Downloads list.
   downloads.abandonDownloads();
@@ -408,6 +409,7 @@ function createWindow(): void {
   // In-page focus (search field, inputs) is unaffected by webContents.focus().
   mainWindow.on("focus", () => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.focus();
+    sync.triggerFocusSync();
   });
 
   // Mirror native fullscreen to the renderer: F11 is handled here, while the
@@ -1289,6 +1291,7 @@ if (!gotLock) {
       // pull anything newer (covers offline edits made while signed out of
       // the network, not the guest flow, which never syncs).
       if (auth.sessionInfo().mode === "account") void sync.syncNow().catch(() => undefined);
+      sync.startLiveSync();
       // The account's display name: another device may have changed it, or one saved here goes up now.
       void auth.syncDisplayName().then((changed) => {
         try {
