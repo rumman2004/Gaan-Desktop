@@ -18,7 +18,7 @@ import * as path from "path";
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
 import * as persist from "./persist";
 import { openSecret, sealSecret } from "./secrets";
-import { OAUTH_REDIRECT, SUPABASE_ANON_KEY, SUPABASE_URL, syntheticEmail } from "../src/lib/config";
+import { OAUTH_REDIRECT, SUPABASE_ANON_KEY, SUPABASE_URL, syntheticEmail, verifySupabaseProject } from "../src/lib/config";
 import {
   DISPLAY_NAME_MAX,
   displayNameProblem,
@@ -101,7 +101,11 @@ export function getClient(): SupabaseClient | null {
   return client;
 }
 
-/** False in a build without GAAN's Supabase project (config.ts): it runs guest-only. */
+export async function verifyBackendConfig(): Promise<void> {
+  await verifySupabaseProject();
+}
+
+/** Whether the build has the required backend configuration. */
 const cloudConfigured = (): boolean => !!SUPABASE_URL && !!SUPABASE_ANON_KEY;
 
 function supabase(): SupabaseClient {

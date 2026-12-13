@@ -227,7 +227,7 @@ export interface SpotifyStatus {
   problem?: string;
 }
 
-/** A room: people listening to the same song at the same moment (supabase/migrations/0002-rooms.sql). */
+/** A room: people listening to the same song at the same moment (supabase/sql-editor-history/0002-rooms.sql). */
 export interface RoomState {
   id: string;
   /** what people type to join: 6 characters, no look-alikes */

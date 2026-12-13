@@ -6,7 +6,7 @@ Parked on 2026-11-07, to come back to later, like the music videos next door. No
 
 - The app has no **Delete account** button. People can reset their data on the device, but their cloud account stays.
 - The website's privacy policy and terms say deletion requests go by direct message (Instagram @rishiteja.21, X @rishiteja21, LinkedIn rishiteja21) and that self-service deletion is in development.
-- Until it ships, delete a requested account by hand: Supabase dashboard › Authentication › Users › the user › Delete user. `profiles` and `user_data` go with it (`on delete cascade`). Check that the rooms tables (`supabase/migrations/0002-rooms.sql`, `0004-room-queue-and-away.sql`) do too.
+- Until it ships, delete a requested account by hand: Supabase dashboard › Authentication › Users › the user › Delete user. `profiles` and `user_data` go with it (`on delete cascade`). Check that the rooms tables (`supabase/sql-editor-history/0002-rooms.sql`, `0004-room-queue-and-away.sql`) do too.
 - Background: audit finding H-1 (local `SECURITY_FINDINGS.md`, 2026-09-29).
 
 ## What to build

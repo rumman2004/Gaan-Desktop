@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 
 const migration = readFileSync(
-  new URL("../supabase/migrations/0008-ai-provider-pool.sql", import.meta.url),
+  new URL("../supabase/sql-editor-history/0008-ai-provider-pool.sql", import.meta.url),
   "utf8",
 );
 const ALICE = "00000000-0000-4000-8000-00000000000a";

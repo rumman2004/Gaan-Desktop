@@ -1,5 +1,5 @@
 /**
- * The database advisors' fixes (supabase/migrations/0005-advisor-fixes.sql) on real Postgres (PGlite):
+ * The database advisors' fixes (supabase/sql-editor-history/0005-advisor-fixes.sql) on real Postgres (PGlite):
  * the whole schema (schema.sql and migrations 0001–0004) with stand-ins for what Supabase provides,
  * then 0005. Calls are made as the API makes them, through the anon / authenticated roles.
  * - rls_auto_enable(), made outside these migrations, can't be run through the API any more, and the
@@ -18,10 +18,10 @@ import { PGlite } from "@electric-sql/pglite";
 const file = (p) => readFileSync(new URL(`../supabase/${p}`, import.meta.url), "utf8");
 const BEFORE = [
   "schema.sql",
-  "migrations/0001-username-charset.sql",
-  "migrations/0002-rooms.sql",
-  "migrations/0003-display-names.sql",
-  "migrations/0004-room-queue-and-away.sql",
+  "sql-editor-history/0001-username-charset.sql",
+  "sql-editor-history/0002-rooms.sql",
+  "sql-editor-history/0003-display-names.sql",
+  "sql-editor-history/0004-room-queue-and-away.sql",
 ];
 const SUPABASE = `
   create role anon nologin;
@@ -67,7 +67,7 @@ async function database({ autoRls = false } = {}) {
   for (const id of [ALICE, BOB, CAROL]) await db.query("insert into auth.users (id) values ($1)", [id]);
   for (const p of BEFORE) await db.exec(file(p));
   if (autoRls) await db.exec(AUTO_RLS);
-  await db.exec(file("migrations/0005-advisor-fixes.sql"));
+  await db.exec(file("sql-editor-history/0005-advisor-fixes.sql"));
   // One statement as a signed-in user (or signed out with user null), as Supabase's API runs it.
   const as = async (user, sql, params = []) => {
     await db.query("select set_config('request.jwt.claim.sub', $1, false)", [user ?? ""]);
@@ -154,7 +154,7 @@ test("rooms and room_members say in a policy that nobody reads them directly; th
 
 test("running 0005 again is harmless", async () => {
   const { db } = await database({ autoRls: true });
-  await db.exec(file("migrations/0005-advisor-fixes.sql"));
+  await db.exec(file("sql-editor-history/0005-advisor-fixes.sql"));
   const policies = (await db.query("select count(*)::int as n from pg_policies where schemaname = 'public' and tablename in ('rooms', 'room_members')")).rows[0].n;
   const indexes = (await db.query("select count(*)::int as n from pg_indexes where schemaname = 'public' and tablename = 'rooms' and indexdef ~ '\\(host_id\\)$'")).rows[0].n;
   assert.deepEqual({ policies, indexes }, { policies: 2, indexes: 1 });

@@ -1,32 +1,29 @@
 # GAAN — Accounts & Cloud Backup Setup
 
-The app now has a first-run screen with three options: **Create account** (username +
-password), **Continue with Google**, and **Continue as guest**. Guests stay fully
-offline (their data survives uninstall/reinstall on the same PC). Signed-in users get
-their library, settings and search history backed up to Supabase automatically.
-
-The app cannot talk to the cloud until you complete the ~10 minutes of setup below.
+The app has three first-run options: **Create account** (username + password),
+**Continue with Google**, and **Continue as guest**. Guests keep their data
+locally; signed-in users sync their library and settings to the existing shared
+Supabase project. Both clients require the shared project URL and public key at
+startup. Follow the environment and Auth settings below when setting up a build.
 
 ---
 
-## 1. Create the Supabase project (free)
+## 1. Use the shared Supabase project
 
-1. Go to <https://supabase.com> → **New project**. Any name; pick a region near you.
-2. Save the database password somewhere (you won't need it in the app).
+Do not create another project. Both apps use the existing project documented
+in [BACKEND.md](BACKEND.md).
 
 ## 2. Create the tables
 
 1. In the project: **SQL Editor** → **New query**.
-2. Paste the whole contents of [`supabase/schema.sql`](supabase/schema.sql) → **Run**.
-   It creates `profiles` (unique usernames) and `user_data` (the synced stores) with
-   Row-Level Security so every account can only ever touch its own rows.
-3. **Existing projects only:** if the project was set up before usernames allowed
-   `_` and `@`, run [`supabase/migrations/0001-username-charset.sql`](supabase/migrations/0001-username-charset.sql)
-   once to widen the `profiles.username_format` CHECK constraint. Without it, the
-   app accepts `rishi_07`-style names but the database rejects them at sign-up.
-4. **Existing account projects:** after migrations 0001–0005, run
-   [`supabase/migrations/0006-playback-devices.sql`](supabase/migrations/0006-playback-devices.sql)
-   followed by [`supabase/migrations/0007-playback-cleanup.sql`](supabase/migrations/0007-playback-cleanup.sql).
+2. The shared project is already established; do not create a new project or
+   paste `supabase/schema.sql` into SQL Editor. `supabase/migrations/` is now
+   the future source of truth. The SQL Editor scripts are retained as an
+   archive in `supabase/sql-editor-history/`. See [BACKEND.md](BACKEND.md) for
+   the reported deployment state and future CLI baseline commands.
+3. Existing projects need the historical migrations in order. For the current
+   shared project,    0001–0005 were applied before playback, and SQL Editor scripts 0006 and
+   0007 were later reported applied.
    These are additive: Auth, backup, and existing Rooms contracts do not change.
    The new tables deny direct client access. Authenticated SQL functions enforce
    account, device, current instance, and live Auth-session ownership. Migration
@@ -48,7 +45,7 @@ The app cannot talk to the cloud until you complete the ~10 minutes of setup bel
 
   1. <https://console.cloud.google.com/apis/credentials> → **Create credentials → OAuth client ID**.
   2. Application type **Web application**.
-  3. **Authorized redirect URI:** `https://YOUR-PROJECT-REF.supabase.co/auth/v1/callback`
+  3. **Authorized redirect URI:**   `https://hbzwisaftgjkcnnknhou.supabase.co/auth/v1/callback`
      (exact value shown in the Supabase Google provider panel — copy it from there).
   4. Paste the Client ID + Secret into Supabase and save.
 
@@ -60,18 +57,18 @@ gaan://oauth/callback
 
 This is the deep link that carries the Google sign-in result back into the desktop app.
 
-## 4. Point the app at your project
+## 4. Point both apps at the shared project
 
-**Project Settings → API** — copy the **Project URL** and the **anon public key** into
-`src/lib/config.ts`:
+Set the same two variables in each app's uncommitted `.env` (and corresponding CI secrets):
 
-```ts
-export const SUPABASE_URL = "https://YOUR-PROJECT-REF.supabase.co";
-export const SUPABASE_ANON_KEY = "eyJhbGciOi...";
+```dotenv
+GAAN_SUPABASE_URL=https://hbzwisaftgjkcnnknhou.supabase.co
+GAAN_SUPABASE_KEY=<public-publishable-or-anon-key>
 ```
 
-> The anon key is safe to ship inside the app — it's public by design. Row-Level
-> Security (step 2) is what protects the data.
+The app checks the project URL and public key at startup; it fails clearly if
+either setting is missing or points elsewhere. Never use a service-role/secret
+key in a client.
 
 ## 5. Rebuild
 

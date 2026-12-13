@@ -34,7 +34,7 @@ evidence. Preserve a failing result even after a later rerun passes.
 
 ### Original smoke interface
 
-Required: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `PLAYBACK_TEST_ACCESS_TOKEN`.
+Required: `GAAN_SUPABASE_URL`, `GAAN_SUPABASE_KEY`, `PLAYBACK_TEST_ACCESS_TOKEN`.
 The access token is a current account-A Supabase user JWT. Both simulated
 devices intentionally use this same session. There is no refresh in this mode.
 
@@ -53,8 +53,8 @@ audio engine. This mode alone is insufficient for live acceptance.
 
 | Environment variable | Exact meaning |
 | --- | --- |
-| `SUPABASE_URL` | Project API origin, normally HTTPS. HTTP is accepted only for localhost/127.0.0.1 local Supabase. |
-| `SUPABASE_ANON_KEY` | Project anon/publishable key. Never the service-role key. |
+| `GAAN_SUPABASE_URL` | Shared project's HTTPS API origin. |
+| `GAAN_SUPABASE_KEY` | Shared project's anon/publishable key. Never the service-role key. |
 | `PLAYBACK_TEST_EMAIL` | Account A's Auth email; for username auth use `<username>@users.gaan.local`. |
 | `PLAYBACK_TEST_PASSWORD` | Account A password. The runner signs in independently twice, then again when testing recovery. |
 | `PLAYBACK_TEST_OTHER_EMAIL` | Account B's Auth email, belonging to a different user. |
@@ -117,7 +117,7 @@ until Auth discards those sessions and retention runs.
 
 ### Live Electron plus script command verification
 
-Required: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `PLAYBACK_TEST_EMAIL`,
+Required: `GAAN_SUPABASE_URL`, `GAAN_SUPABASE_KEY`, `PLAYBACK_TEST_EMAIL`,
 `PLAYBACK_TEST_PASSWORD`, `PLAYBACK_TEST_TRACKS_JSON`, and
 `PLAYBACK_TEST_DESKTOP_DEVICE_ID` (the online Electron installation's playback
 UUID, not profile.deviceId or instanceId). No account-B or expired-token variables

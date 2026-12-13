@@ -1,14 +1,9 @@
 -- ============================================================
 -- ByTune cloud schema — paste into Supabase → SQL Editor → Run
 -- ============================================================
--- Then run migrations/0002-rooms.sql for Rooms (listen together),
--- migrations/0003-display-names.sql for display names,
--- migrations/0004-room-queue-and-away.sql for longer room queues, and
--- migrations/0005-advisor-fixes.sql for the database advisors' fixes,
--- migrations/0006-playback-devices.sql for account-wide playback, and
--- migrations/0007-playback-cleanup.sql for device and lease cleanup, and
--- migrations/0008-ai-provider-pool.sql for the private AI provider pool, and
--- migrations/0009-playback-device-flags.sql for boolean inactive-device flags.
+-- Historical bootstrap reference only. Supabase CLI migrations and
+-- BACKEND.md are now the source of truth for schema changes.
+-- Previous SQL Editor scripts are archived in sql-editor-history/.
 
 -- One row per user. The UNIQUE constraint is what guarantees no two
 -- accounts can ever claim the same username (the app checks availability
@@ -22,8 +17,6 @@ create table if not exists public.profiles (
   constraint username_format check (username ~ '^[a-z0-9_@]{3,20}$')
 );
 
--- One row per (user, local store): library, settings, recent-searches.
--- The app upserts the whole store payload; last write wins by updated_at.
 create table if not exists public.user_data (
   user_id uuid not null references auth.users(id) on delete cascade,
   store_name text not null,
@@ -32,14 +25,9 @@ create table if not exists public.user_data (
   primary key (user_id, store_name)
 );
 
--- Row-Level Security: the shipped anon key is public by design; these
--- policies are the actual security boundary.
 alter table public.profiles enable row level security;
 alter table public.user_data enable row level security;
 
--- Username lookups must work while signed out (availability check +
--- resolving a username to its synthetic auth email at sign-in). Only the
--- id/username columns are sensitive-free; passwords never live here.
 create policy "username lookup is public"
   on public.profiles for select using (true);
 
@@ -54,7 +42,6 @@ create policy "update own profile"
   using (auth.uid() = id)
   with check (auth.uid() = id);
 
--- user_data: an account can only ever read/write its own rows.
 create policy "read own data"
   on public.user_data for select using (auth.uid() = user_id);
 

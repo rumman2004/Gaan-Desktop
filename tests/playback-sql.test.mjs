@@ -8,9 +8,9 @@ import { srcModule } from "./helpers/src-module.mjs";
 const { assertResponse } = srcModule("../src/services/playbackSync/validation");
 const { PlaybackSyncService } = srcModule("../src/services/playbackSync/service");
 
-const CORE = await readFile(new URL("../supabase/migrations/0006-playback-devices.sql", import.meta.url), "utf8");
-const CLEANUP = await readFile(new URL("../supabase/migrations/0007-playback-cleanup.sql", import.meta.url), "utf8");
-const DEVICE_FLAGS = await readFile(new URL("../supabase/migrations/0009-playback-device-flags.sql", import.meta.url), "utf8");
+const CORE = await readFile(new URL("../supabase/sql-editor-history/0006-playback-devices.sql", import.meta.url), "utf8");
+const CLEANUP = await readFile(new URL("../supabase/sql-editor-history/0007-playback-cleanup.sql", import.meta.url), "utf8");
+const DEVICE_FLAGS = await readFile(new URL("../supabase/sql-editor-history/0009-playback-device-flags.sql", import.meta.url), "utf8");
 const FIXTURE = `
 create role anon nologin;
 create role authenticated nologin;

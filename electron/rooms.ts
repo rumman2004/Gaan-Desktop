@@ -1,6 +1,6 @@
 /**
  * Rooms (listen together), the network side, all in main: the functions of
- * supabase/migrations/0002-rooms.sql, and the room's private Realtime channel "room:<id>". The page
+ * supabase/sql-editor-history/0002-rooms.sql, and the room's private Realtime channel "room:<id>". The page
  * gets the room's state (checked by lib/roomSync) and this computer's clock offset to the server's,
  * and asks for changes through IPC; it never talks to Supabase.
  *

@@ -26,7 +26,7 @@ const song = (id, title = `Song ${id}`) => ({ id: id.padEnd(11, "x").slice(0, 11
 const ME = "8d2f2a44-0000-4000-8000-00000000000a";
 const OTHER = "8d2f2a44-0000-4000-8000-00000000000b";
 
-/** A fake main: a room server that answers like supabase/migrations/0002-rooms.sql. */
+/** A fake main: a room server that answers like supabase/sql-editor-history/0002-rooms.sql. */
 function fakeMain() {
   const sent = [];
   let stash = null;

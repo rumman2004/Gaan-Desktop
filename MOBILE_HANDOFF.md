@@ -39,7 +39,7 @@ service-role client credential or second authentication flow.
 
 | Area | Desktop sources and responsibility |
 | --- | --- |
-| Authoritative database | [0006-playback-devices.sql](supabase/migrations/0006-playback-devices.sql): registry, state, reducers, receipts, fencing, authorization; [0007-playback-cleanup.sql](supabase/migrations/0007-playback-cleanup.sql): expiry/presence/retention jobs. Exact DDL remains in these files. |
+| Authoritative database | Archived SQL Editor script [0006-playback-devices.sql](supabase/sql-editor-history/0006-playback-devices.sql): registry, state, reducers, receipts, fencing, authorization; [0007-playback-cleanup.sql](supabase/sql-editor-history/0007-playback-cleanup.sql): expiry/presence/retention jobs. Exact DDL remains in these files. |
 | Portable core | [types.ts](src/services/playbackSync/types.ts), [math.ts](src/services/playbackSync/math.ts), [validation.ts](src/services/playbackSync/validation.ts), [intent.ts](src/services/playbackSync/intent.ts), [service.ts](src/services/playbackSync/service.ts), [connectDevices.ts](src/services/playbackSync/connectDevices.ts), [useConnectDevices.ts](src/services/playbackSync/useConnectDevices.ts). |
 | Auth/transport | [electron/supabase.ts](electron/supabase.ts) owns existing refresh/sealed credentials; [electron/playback.ts](electron/playback.ts) owns stable playback UUID, instance, heartbeat, private subscription and retries. |
 | Electron boundary | [electron/main.ts](electron/main.ts), [electron/preload.ts](electron/preload.ts), [src/lib/bridge.ts](src/lib/bridge.ts): trusted typed IPC, lifecycle and renderer event delivery. |
@@ -105,7 +105,7 @@ retention deletions can be reversed without a backup.
 
 ### Authentication, identities and request envelope
 
-One endpoint: `POST <SUPABASE_URL>/rest/v1/rpc/playback_request` (or
+One endpoint: `POST <GAAN_SUPABASE_URL>/rest/v1/rpc/playback_request` (or
 `existingSupabaseClient.rpc("playback_request", envelope)`). Use the existing
 anon/publishable API key plus `Authorization: Bearer <user-access-token>`.
 Every request requires a valid, unexpired user JWT with `session_id` referring

@@ -49,7 +49,7 @@ export function passwordProblem(password: string): string | null {
 
 /**
  * What people see in Rooms and around the app: any language, emoji, not unique. In step with the
- * display_names checks in supabase/migrations/0003-display-names.sql: 1-30 characters counted as the
+ * display_names checks in supabase/sql-editor-history/0003-display-names.sql: 1-30 characters counted as the
  * database counts them (code points), no spaces at either end, no control characters.
  */
 export const DISPLAY_NAME_MAX = 30;

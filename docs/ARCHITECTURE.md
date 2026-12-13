@@ -58,7 +58,7 @@ Note that YouTube actively changes this plumbing; if playback ever breaks, updat
 
 Signed-in playback coordinates device ownership through `electron/playback.ts` before starting audio. The `playback_request` RPC normally returns state, devices and command receipts; its `queue` action returns a queue page instead. The main process validates queue pages with `assertQueuePage`, and the preload bridge exposes both response shapes.
 
-Apply [0009-playback-device-flags.sql](../supabase/migrations/0009-playback-device-flags.sql) after migration 0006 to return `active: false` for devices when there is no playback owner. The response validator also normalizes the older server's `active: null` to `false` only when both owner IDs are null, so existing deployments remain usable before applying the migration.
+The archived SQL Editor script [0009-playback-device-flags.sql](../supabase/sql-editor-history/0009-playback-device-flags.sql) updates the device JSON to return `active: false` when there is no playback owner. The response validator also normalizes the older server's `active: null` to `false` only when both owner IDs are null, so existing deployments remain usable before applying the script.
 
 Playback sync serializes each control through state application and acknowledgement before sending the next one. Queued volume changes keep the latest slider value, and queued publishes read their snapshot and sequence only when sent. A superseded acknowledgement or publish refreshes authoritative state; it never replays an older command. Lease renewal runs independently so audio loading cannot delay it.
 

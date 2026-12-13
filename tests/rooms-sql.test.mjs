@@ -1,5 +1,5 @@
 /**
- * The Rooms and display-name migrations (supabase/migrations/0002-rooms.sql, 0003-display-names.sql)
+ * The Rooms and display-name scripts (supabase/sql-editor-history/0002-rooms.sql, 0003-display-names.sql)
  * run on real Postgres (PGlite), with stand-ins for what Supabase provides: the anon/authenticated
  * roles, auth.uid() from the request's user, and realtime.send/topic writing to and reading
  * realtime.messages. Every call is made as a signed-in user would make it, through the authenticated
@@ -10,9 +10,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 
-const MIGRATION = readFileSync(new URL("../supabase/migrations/0002-rooms.sql", import.meta.url), "utf8");
-const NAMES = readFileSync(new URL("../supabase/migrations/0003-display-names.sql", import.meta.url), "utf8");
-const LONGER = readFileSync(new URL("../supabase/migrations/0004-room-queue-and-away.sql", import.meta.url), "utf8");
+const MIGRATION = readFileSync(new URL("../supabase/sql-editor-history/0002-rooms.sql", import.meta.url), "utf8");
+const NAMES = readFileSync(new URL("../supabase/sql-editor-history/0003-display-names.sql", import.meta.url), "utf8");
+const LONGER = readFileSync(new URL("../supabase/sql-editor-history/0004-room-queue-and-away.sql", import.meta.url), "utf8");
 const SUPABASE = `
   create role anon nologin;
   create role authenticated nologin;

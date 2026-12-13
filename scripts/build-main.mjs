@@ -2,8 +2,8 @@
  * Bundles the Electron main process and preload into dist-electron/, with GAAN's Supabase project
  * baked in from GAAN_SUPABASE_URL and GAAN_SUPABASE_KEY: the environment (CI secrets) or a local,
  * uncommitted .env (see .env.example). The source carries neither, so a copy of this code doesn't come
- * wired to GAAN's database. Without them the app runs guest-only; a release build (GAAN_RELEASE=1)
- * refuses to, so no official build ships without accounts.
+ * wired to GAAN's database. The app refuses to start without valid backend
+ * configuration; a release build (GAAN_RELEASE=1) also refuses to bundle without it.
  */
 import { build } from "esbuild";
 
@@ -20,7 +20,7 @@ if (!url || !key) {
     console.error("Release build without GAAN_SUPABASE_URL / GAAN_SUPABASE_KEY: accounts would be off. Add them to .env (or CI secrets).");
     process.exit(1);
   }
-  console.warn("[build-main] No Supabase project set (.env): this build runs guest-only.");
+  console.warn("[build-main] No Supabase project set (.env): the app will refuse startup.");
 }
 if (!youtubeApiKey) {
   if (process.env.GAAN_RELEASE === "1") {

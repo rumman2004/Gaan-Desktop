@@ -30,7 +30,7 @@ production verification and has not been independently checked by the agent.
    and expire it under the organization's backup-retention policy.
 3. Run the count-only verification query from the design document. Do not
    export or display `payload` values.
-4. Apply migration `0008-ai-provider-pool.sql` only after review. Its scrub
+4. Apply the archived SQL Editor script `supabase/sql-editor-history/0008-ai-provider-pool.sql` only after review. Its scrub
    must remove only the six named fields from `payload.state` for
    `store_name = 'settings'`, preserve other JSON keys, and be idempotent.
    It also installs a write trigger that prevents older clients from storing

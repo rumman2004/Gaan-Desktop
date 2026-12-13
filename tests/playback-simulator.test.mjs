@@ -7,7 +7,7 @@ import { readConfig, tokenClaims, assertReceipt, BroadcastInbox, withBackoff, qu
 const id = "20000000-0000-4000-8000-000000000001";
 const jwt = (claims) => `e30.${Buffer.from(JSON.stringify({ sub: id, session_id: id, exp: 1, ...claims })).toString("base64url")}.signature`;
 const tracks = [1, 2, 3, 4].map((n) => ({ id: `yt${String(n).padStart(9, "0")}`, title: `Track ${n}`, artist: "Test", duration: 180, thumb: "" }));
-const base = { SUPABASE_URL: "https://playback-test.invalid", SUPABASE_ANON_KEY: "public-test-key" };
+const base = { GAAN_SUPABASE_URL: "https://hbzwisaftgjkcnnknhou.supabase.co", GAAN_SUPABASE_KEY: "sb_publishable_test" };
 const env = { ...base, PLAYBACK_TEST_EMAIL: "a@example.invalid", PLAYBACK_TEST_PASSWORD: "test-password",
   PLAYBACK_TEST_OTHER_EMAIL: "b@example.invalid", PLAYBACK_TEST_OTHER_PASSWORD: "other-password",
   PLAYBACK_TEST_TRACKS_JSON: JSON.stringify(tracks), PLAYBACK_TEST_EXPIRED_ACCESS_TOKEN: jwt({}), PLAYBACK_TEST_EXPIRED_REFRESH_TOKEN: "expired-session-refresh" };
@@ -32,17 +32,18 @@ test("simulator validates real catalogue input and desktop identity before netwo
   assert.throws(() => readConfig({ ...env, PLAYBACK_TEST_TRACKS_JSON: "[" }, ["--full"]), /JSON array/);
   assert.throws(() => readConfig({ ...env, PLAYBACK_TEST_TRACKS_JSON: JSON.stringify([...tracks.slice(0, 3), tracks[0]]) }, ["--full"]), /distinct/);
   assert.throws(() => readConfig({ ...env, PLAYBACK_TEST_TRACKS_JSON: JSON.stringify(tracks.map((track) => ({ ...track, localPath: "private" }))) }, ["--full"]), /no paths/);
-  assert.throws(() => readConfig({ ...env, SUPABASE_URL: "http://example.invalid" }, ["--full"]), /HTTPS/);
+  assert.throws(() => readConfig({ ...env, GAAN_SUPABASE_URL: "http://example.invalid" }, ["--full"]), /HTTPS/);
+  assert.throws(() => readConfig({ ...env, GAAN_SUPABASE_URL: "https://another-project.supabase.co" }, ["--full"]), /project hbzwisaftgjkcnnknhou/);
   assert.throws(() => readConfig({ ...env, PLAYBACK_TEST_DESKTOP_DEVICE_ID: "invalid" }, ["--desktop"]), /UUID/);
   assert.equal(readConfig({ ...env, PLAYBACK_TEST_DESKTOP_DEVICE_ID: id }, ["--desktop"]).mode, "desktop");
 });
 
 test("CLI missing credentials and config-check mode exit without making a network request", () => {
   const script = fileURLToPath(new URL("../scripts/playback-second-device.mjs", import.meta.url));
-  const clean = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("PLAYBACK_TEST_") && !key.startsWith("SUPABASE_")));
+  const clean = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("PLAYBACK_TEST_") && !key.startsWith("GAAN_SUPABASE_")));
   const missing = spawnSync(process.execPath, [script, "--full"], { env: clean, encoding: "utf8", timeout: 5000 });
   assert.equal(missing.status, 2, missing.stderr);
-  assert.match(missing.stderr, /Missing environment variables for full: SUPABASE_URL, SUPABASE_ANON_KEY/);
+  assert.match(missing.stderr, /Missing environment variables for full: GAAN_SUPABASE_URL, GAAN_SUPABASE_KEY/);
   const checked = spawnSync(process.execPath, [script, "--full", "--check-config"], { env: { ...clean, ...env }, encoding: "utf8", timeout: 5000 });
   assert.equal(checked.status, 0, checked.stderr);
   assert.match(checked.stdout, /no network requests made/);
@@ -106,5 +107,5 @@ test("command scenario suite fails when the backend returns the wrong desired st
 });
 
 test("diagnostics redact environment credentials", () => {
-  assert.equal(redact("test-password public-test-key a@example.invalid safe", env), "[REDACTED] [REDACTED] [REDACTED] safe");
+  assert.equal(redact(`test-password ${env.GAAN_SUPABASE_KEY} a@example.invalid safe`, env), "[REDACTED] [REDACTED] [REDACTED] safe");
 });

@@ -27,8 +27,8 @@ and provider calls move out of both clients and into Supabase Edge Functions.
 The database stores provider credentials in Supabase Vault; application tables
 store only Vault secret IDs.
 
-Migration `0008-ai-provider-pool.sql` is the next additive migration after
-`0007-playback-cleanup.sql`. It must not edit or replace any
+Archived SQL Editor script `supabase/sql-editor-history/0008-ai-provider-pool.sql`
+was planned after `0007-playback-cleanup.sql`. It must not edit or replace any
 playback-sync tables, functions, grants, payloads, leases, ownership epochs,
 or `playback_request` / `playback_topic_ok`.
 
@@ -513,7 +513,7 @@ an error.
 | Phase | Deliverable |
 | --- | --- |
 | 1. Audit and security gate | This document, exact key audit, rotation notice, and client/migration scrub requirements. |
-| 2. Database | Additive `0008-ai-provider-pool.sql`, idempotent legacy-key scrub, tag queue/scoring support, SQL tests, and rollback-safe schema. |
+| 2. Database | Archived SQL Editor script `supabase/sql-editor-history/0008-ai-provider-pool.sql`, idempotent legacy-key scrub, tag queue/scoring support, SQL tests, and rollback-safe schema. |
 | 3. Edge Functions | Shared Deno adapters/pool and the three feature functions; no `ai-admin`. |
 | 4. Desktop | Edge-only recommendation client and privacy/settings controls; no admin UI. |
 | 5. Verification | Offline tests, deploy/verification runbook, no live deploy or secret commands. |

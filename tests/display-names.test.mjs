@@ -1,7 +1,7 @@
 /**
  * Display names in the main process (electron/supabase.ts): set at sign-up (username + password, a new
  * Google account, a guest), kept on the server for accounts (display_names, see
- * supabase/migrations/0003-display-names.sql) and on this computer for guests, and brought back on
+ * supabase/sql-editor-history/0003-display-names.sql) and on this computer for guests, and brought back on
  * sign-in. The REAL module is bundled with stubs for electron and ./persist, and a fake Supabase
  * (auth + the profiles and display_names tables) answers every request; nothing leaves the process.
  */

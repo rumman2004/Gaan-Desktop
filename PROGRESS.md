@@ -73,11 +73,11 @@ counts; no production migration or deployment is reported.
 
 ## Phase 2 evidence
 
-- Added [supabase/migrations/0006-playback-devices.sql](supabase/migrations/0006-playback-devices.sql)
+- Added [supabase/sql-editor-history/0006-playback-devices.sql](supabase/sql-editor-history/0006-playback-devices.sql)
   with RLS-isolated devices, sessions, durable command receipts, session and
   instance tombstones, validated snapshots, server reducers, leases, handover
   blockers and private Realtime authorization.
-- Added [supabase/migrations/0007-playback-cleanup.sql](supabase/migrations/0007-playback-cleanup.sql)
+- Added [supabase/sql-editor-history/0007-playback-cleanup.sql](supabase/sql-editor-history/0007-playback-cleanup.sql)
   with the 5-second presence/lease sweep, command timeout, daily retention and
   an observable pg_cron warning when Cron is unavailable.
 - Added [tests/playback-sql.test.mjs](tests/playback-sql.test.mjs). It covers
@@ -229,7 +229,7 @@ counts; no production migration or deployment is reported.
   runs for existing installs. Build/env key injection was removed. Focused
   client tests prove settings uploads omit the fields and preserve unrelated
   values.
-- Added `supabase/migrations/0008-ai-provider-pool.sql`. It idempotently
+- Added `supabase/sql-editor-history/0008-ai-provider-pool.sql`. It idempotently
   scrubs only the six named fields from settings state, installs a write trigger
   against old clients, creates private catalog/Vault references, admin and
   per-user quota support, weighted provider selection, and canonical track-tag

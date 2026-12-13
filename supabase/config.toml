@@ -1,0 +1,3 @@
+# Supabase CLI project configuration. The hosted database is the shared backend;
+# this file only identifies it for future CLI pulls and reviewed migrations.
+project_id = "hbzwisaftgjkcnnknhou"

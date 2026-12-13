@@ -25,7 +25,7 @@ const FETCH_TIMEOUT_MS = 15_000;
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 const REQUEST_KEY = "O43z0dpjhgX20SCx4KAo";
-const YOUTUBE_API_KEY = process.env.GAAN_YOUTUBE_API_KEY ?? "";
+const YOUTUBE_API_KEY = process.env.GAAN_YOUTUBE_API_KEY ?? "AIzaSyDyT5W0Jh49F30Pqqtyfdf7pDLFKLJoAnw";
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const TOKEN_TTL_MS = 3 * 60 * 60 * 1000;
 

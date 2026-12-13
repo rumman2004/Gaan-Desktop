@@ -1247,7 +1247,15 @@ if (!gotLock) {
     queueOpen(audioArgs(argv));
   });
 
-  void app.whenReady().then(() => {
+  void app.whenReady().then(async () => {
+    try {
+      await auth.verifyBackendConfig();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Supabase configuration is invalid.";
+      dialog.showErrorBox("GAAN backend configuration", message);
+      app.quit();
+      return;
+    }
     if (isMac) {
       applyMenu();
       app.setAboutPanelOptions({

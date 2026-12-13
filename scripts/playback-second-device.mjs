@@ -5,7 +5,8 @@ import { pathToFileURL } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { createClient } from "@supabase/supabase-js";
 
-const commonVariables = ["SUPABASE_URL", "SUPABASE_ANON_KEY"];
+const commonVariables = ["GAAN_SUPABASE_URL", "GAAN_SUPABASE_KEY"];
+const projectRef = "hbzwisaftgjkcnnknhou";
 const accountVariables = ["PLAYBACK_TEST_EMAIL", "PLAYBACK_TEST_PASSWORD", "PLAYBACK_TEST_TRACKS_JSON"];
 const fullVariables = ["PLAYBACK_TEST_OTHER_EMAIL", "PLAYBACK_TEST_OTHER_PASSWORD",
   "PLAYBACK_TEST_EXPIRED_ACCESS_TOKEN", "PLAYBACK_TEST_EXPIRED_REFRESH_TOKEN"];
@@ -36,10 +37,10 @@ export function readConfig(env, args = []) {
     ...(mode === "full" ? fullVariables : []), ...(mode === "desktop" ? ["PLAYBACK_TEST_DESKTOP_DEVICE_ID"] : [])];
   const missing = required.filter((key) => !env[key]?.trim());
   if (missing.length) throw new Error(`Missing environment variables for ${mode}: ${missing.join(", ")}. See LIVE_TEST_RUNBOOK.md. No network requests made.`);
-  const url = new URL(env.SUPABASE_URL);
-  if (url.protocol !== "https:" && !(url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname))) {
-    throw new Error("SUPABASE_URL must use HTTPS (HTTP is allowed only for local Supabase).");
-  }
+  const url = new URL(env.GAAN_SUPABASE_URL);
+  if (url.protocol !== "https:") throw new Error("GAAN_SUPABASE_URL must use HTTPS.");
+  if (url.hostname !== `${projectRef}.supabase.co`) throw new Error(`GAAN_SUPABASE_URL must target project ${projectRef}.`);
+  if (env.GAAN_SUPABASE_KEY.startsWith("sb_secret_")) throw new Error("GAAN_SUPABASE_KEY must be a public anon/publishable key.");
   const tracks = mode === "smoke" ? [] : parseTracks(env.PLAYBACK_TEST_TRACKS_JSON);
   if (mode === "full" && env.PLAYBACK_TEST_EMAIL.toLowerCase() === env.PLAYBACK_TEST_OTHER_EMAIL.toLowerCase()) {
     throw new Error("PLAYBACK_TEST_OTHER_EMAIL must identify a different account B, not a second session of account A.");
@@ -48,7 +49,7 @@ export function readConfig(env, args = []) {
     throw new Error("PLAYBACK_TEST_EXPIRED_ACCESS_TOKEN must already be expired; its paired refresh token must remain valid.");
   }
   if (mode === "desktop" && !uuid.test(env.PLAYBACK_TEST_DESKTOP_DEVICE_ID)) throw new Error("PLAYBACK_TEST_DESKTOP_DEVICE_ID must be a UUID.");
-  return { mode, checkOnly: args.includes("--check-config"), url: url.origin, key: env.SUPABASE_ANON_KEY,
+  return { mode, checkOnly: args.includes("--check-config"), url: url.origin, key: env.GAAN_SUPABASE_KEY,
     email: env.PLAYBACK_TEST_EMAIL, password: env.PLAYBACK_TEST_PASSWORD,
     otherEmail: env.PLAYBACK_TEST_OTHER_EMAIL, otherPassword: env.PLAYBACK_TEST_OTHER_PASSWORD,
     accessToken: env.PLAYBACK_TEST_ACCESS_TOKEN, expiredAccessToken: env.PLAYBACK_TEST_EXPIRED_ACCESS_TOKEN,
