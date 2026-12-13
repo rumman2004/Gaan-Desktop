@@ -56,13 +56,7 @@ Note that YouTube actively changes this plumbing; if playback ever breaks, updat
 - Downloads are written as `.m4a` files to the user-configured downloads folder and tracked in a download registry that is reconciled at boot.
 - With an account (optional), the library is backed up to Supabase and merged across devices (`sync-merge.ts`); guest data stays on the device only.
 
-Signed-in playback coordinates device ownership through `electron/playback.ts` before starting audio. The `playback_request` RPC normally returns state, devices and command receipts; its `queue` action returns a queue page instead. The main process validates queue pages with `assertQueuePage`, and the preload bridge exposes both response shapes.
-
-The archived SQL Editor script [0009-playback-device-flags.sql](../supabase/sql-editor-history/0009-playback-device-flags.sql) updates the device JSON to return `active: false` when there is no playback owner. The response validator also normalizes the older server's `active: null` to `false` only when both owner IDs are null, so existing deployments remain usable before applying the script.
-
-Playback sync serializes each control through state application and acknowledgement before sending the next one. Queued volume changes keep the latest slider value, and queued publishes read their snapshot and sequence only when sent. A superseded acknowledgement or publish refreshes authoritative state; it never replays an older command. Lease renewal runs independently so audio loading cannot delay it.
-
-The main process uses one heartbeat request at a time, with a 10-second RPC timeout and exponential retry delays after network failures. Recovery re-registers a device marked offline by cleanup before emitting fresh state, without automatically claiming playback. Requests completing after sign-out cannot restart polling. Repeated identical playback errors share one visible toast; underlying failures remain logged.
+Each device plays independently on its own local queue and audio engine without multi-device coordination or remote takeover. Listening telemetry (`playEvents.ts`) records Replay stats locally and emits independent recommendation play-outcome events per device (`completed` >= 80%, `skipped_early` < 30s, ignored < 5s) with `clientEventId` idempotency.
 
 ## Automix
 

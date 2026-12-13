@@ -207,6 +207,9 @@ async function bundleEngine() {
         };
       }`,
     playEvents: `
+      let seq = 0;
+      export function createClientEventId() { return "evt-" + (++seq); }
+      export function emitPlayOutcome() { return null; }
       export function emitPlayEvent(type, track, position, playedMs, pendingMs) {
         (globalThis.__events ||= []).push({ type, id: track && track.id, position });
       }`,
@@ -232,7 +235,6 @@ async function bundleEngine() {
     stdin: {
       contents: `
         export * from "./src/lib/audio";
-        export { setPlaybackAudioAllowed } from "./src/lib/playback-audio-gate";
         export { initAutoplay, dontPlay } from "./src/lib/autoplay";
         export { usePlayer, autoplayTail, nextPass, upNext, shownTrack, playingFromRow } from "./src/stores/player";
         export { useSettings } from "./src/stores/settings";
@@ -370,7 +372,6 @@ export async function createEngine({ tickMs = 20 } = {}) {
     durations,
     trace,
     record,
-    setPlaybackAudioAllowed: engine.setPlaybackAudioAllowed,
     /** declare the duration a fake stream reports, e.g. setDuration("A", 210) */
     setDuration(id, seconds) {
       durations[`fake:${id}`] = seconds;

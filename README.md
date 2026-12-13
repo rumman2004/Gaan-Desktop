@@ -26,6 +26,7 @@ GAAN is a modern desktop music player for Windows and macOS, built with Electron
 - **YouTube Music on the desktop** — Explore moods, genres, podcasts, and search across songs, videos, albums, artists, and playlists without account requirements.
 - **Word-synced lyrics** — Real-time line and word highlighting in sync with your music; pulls from 13 sources including LRCLIB and Musixmatch with per-track timing offsets.
 - **Rooms (Listen Together)** — Sync playback with up to 10 friends in real-time, hearing the exact same song at the same second.
+- **Independent Multi-Device Account Backup** — Sign in on multiple computers and phones under one account to sync library, playlists, and settings while every device plays its own music independently.
 - **Spotify playlist import** — Paste any public Spotify playlist link or text list, and GAAN maps every track to YouTube Music automatically.
 - **Endless AutoPlay** — Keeps music playing smoothly with context-aware recommendations when your queue finishes.
 - **Fullscreen Now Playing** — Immersive artwork, live audio visualizer, dynamic cover glow, and synchronized lyrics.

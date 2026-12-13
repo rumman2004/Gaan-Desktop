@@ -55,12 +55,6 @@ import { shortTitle } from "../lib/format";
 import { addSongsToPlaylists, newPlaylistWith } from "../lib/devicePlaylists";
 import { FitText } from "./FitText";
 import { SLEEP_MAX_MINUTES, formatSleepLeft, parseSleepMinutes, useSleepTimer } from "../lib/sleepTimer";
-import { usePlayback } from "../stores/playback";
-import { useSession } from "../lib/session";
-import { positionAt } from "../services/playbackSync/math";
-import { DeviceSwitchButton } from "./DeviceSwitchButton";
-import { useConnectDevices } from "../services/playbackSync/useConnectDevices";
-import { connectDevices } from "../services/playbackSync/connectDesktop";
 
 /* Transport button — 32×32, 16px glyph, colour-only hover (Spotify). */
 function TransportButton({
@@ -217,9 +211,6 @@ export function PlayerBar() {
   const cycleRepeat = usePlayer((s) => s.cycleRepeat);
   const volume = usePlayer((s) => s.volume);
   const muted = usePlayer((s) => s.muted);
-  const playback = usePlayback();
-  const connect = useConnectDevices(connectDevices);
-  const session = useSession();
 
   const liked = useLibrary((s) => (track ? s.liked.some((t) => t.id === track.id) : false));
   const hideVolumeBar = useSettings((s) => s.hideVolumeBar);
@@ -325,25 +316,6 @@ export function PlayerBar() {
   }, []);
   const toggleMiniPlayer = (): void => void window.GAAN?.pipToggle();
 
-  const activeDevice = connect.activeDevice;
-  const remoteClock = useRef<{ state: NonNullable<typeof playback.state>; receivedAt: number } | null>(null);
-  if (playback.state && remoteClock.current?.state !== playback.state) {
-    remoteClock.current = { state: playback.state, receivedAt: Date.now() };
-  }
-
-  useEffect(() => {
-    if (session.mode !== "account" || !playback.state?.playing || activeDevice?.deviceId === playback.deviceId) return;
-    const timer = window.setInterval(() => {
-      const clock = remoteClock.current;
-      if (!clock) return;
-      const { state } = clock;
-      if (!state.playing) return;
-      const estimatedServerNow = state.serverMs + Date.now() - clock.receivedAt;
-      usePlayer.setState({ position: positionAt(state, estimatedServerNow, (state.track?.duration || 86400) * 1000) / 1000 });
-    }, 250);
-    return () => window.clearInterval(timer);
-  }, [session.mode, playback.deviceId, playback.state?.activeDeviceId, playback.state?.activeInstanceId, playback.state?.playing, activeDevice?.deviceId]);
-
   const VolIcon = muted || volume === 0 ? SpVolumeOff : SpVolumeHigh;
 
   return (
@@ -386,9 +358,6 @@ export function PlayerBar() {
                 <FitText mode="auto" text={track ? track.artist : "Search for something to play"} />
               </span>
             </button>
-            {session.mode === "account" && connect.playingElsewhere && activeDevice && <p className="truncate text-[11px] text-accent" title={`Playing on ${activeDevice.name}`}>
-              Playing on {activeDevice.name}
-            </p>}
           </div>
           {track && (
             <button
@@ -482,7 +451,6 @@ export function PlayerBar() {
           >
             <Users size={16} strokeWidth={2} />
           </BarButton>
-          <DeviceSwitchButton />
           {!hideVolumeBar && <VolumeControl VolIcon={VolIcon} />}
           <BarButton
             onClick={toggleMiniPlayer}

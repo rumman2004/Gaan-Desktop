@@ -413,6 +413,13 @@ disabled and no provider catalog rows are seeded.
   with clear disclosure before sending data. The disclosure gate has not yet
   been implemented. No AI service request can be sent in this build.
 
+### Playback sync removal (2026-12-13)
+
+- Removed multi-device playback sync across Desktop (`electron/playback.ts`, `src/services/playbackSync/`, `src/stores/playback.ts`, `src/lib/playback-audio-gate.ts`, device picker components, Settings playback devices section, `playback:*` IPC channels, and sync tests/scripts/handoff docs).
+- Rewired audio & player controls (`src/lib/audio.ts`, `src/components/PlayerBar.tsx`) to play locally on each device with zero ownership gating or `playback_*` RPC/channel calls, while keeping Rooms, `user_data` sync, output device selection, audio focus/unplug pause, and media keys intact.
+- Added per-device recommendation play-outcome logging (`classifyPlayOutcome`, `emitPlayOutcome`, `createClientEventId`) in `src/lib/playEvents.ts` and `src/lib/audio.ts` (`completed` >= 80%, `skipped_early` < 30s, ignored < 5s, idempotent by `clientEventId`).
+- Added offline verification in `tests/local-playback-no-sync.test.mjs`.
+
 ### Playback fixes and publication checks (2026-12-04)
 
 - Fixed action-specific playback queue response validation and compatibility

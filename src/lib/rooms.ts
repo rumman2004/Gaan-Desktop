@@ -13,7 +13,6 @@ import { ipcMessage } from "./spotify";
 import { MAX_ROOM_QUEUE, offBy, roomCodeIn, roomPosition } from "./roomSync";
 import { usePlayer, type RepeatMode } from "../stores/player";
 import { inRoom, stoppingHere, useRoom, type LocalStop } from "../stores/room";
-import { isPlaybackInternal } from "../services/playbackSync/intent";
 import { useUI } from "../stores/ui";
 import type { RoomChange, RoomView, Track } from "../types";
 
@@ -169,7 +168,7 @@ async function send(): Promise<void> {
 
 function watchPlayer(): () => void {
   return usePlayer.subscribe((p, prev) => {
-    if (applying || isPlaybackInternal() || !inRoom()) return;
+    if (applying || !inRoom()) return;
     const here = stoppingHere();
     if (here) {
       // Stopped on this computer only: the room plays on without it.

@@ -47,14 +47,13 @@ import { isEarlyExit, useListening } from "../stores/listening";
 import { useJournal } from "../stores/journal";
 import type { Track } from "../types";
 import { requireBridge } from "./bridge";
-import { emitPlayEvent } from "./playEvents";
+import { createClientEventId, emitPlayEvent, emitPlayOutcome } from "./playEvents";
 import { analyseTrack, peekAnalysis, type TrackAnalysis } from "./analysis";
 import { upgradeArtwork } from "./artwork";
 import { shortTitle } from "./format";
 import { createMediaKeyTap } from "./media-key-tap";
 import { useSleepTimer } from "./sleepTimer";
 import { inRoom, stopHere, useRoom } from "../stores/room";
-import { playbackAudioAllowed } from "./playback-audio-gate";
 import {
   deviceChoices,
   outputChangeAction,
@@ -144,23 +143,6 @@ export function getPlaybackPosition(): number {
   return elements ? el().currentTime : 0;
 }
 
-/** Hard fence for account handover. This is stronger than a store pause: a
- * delayed resolver or a standby deck must not regain an audible output. */
-export async function silenceAudio(): Promise<void> {
-  flushAccum("stop");
-  transitionToken += 1;
-  loadSeq += 1;
-  stopPpRamp();
-  abortFade(false);
-  if (!elements) return;
-  for (const audio of elements) {
-    audio.pause();
-    audio.volume = 0;
-  }
-  if (elements.some((audio) => !audio.paused || audio.volume !== 0)) {
-    throw Object.assign(new Error("PLAYBACK_AUDIO_FAILED"), { code: "PLAYBACK_AUDIO_FAILED" });
-  }
-}
 function standbyEl(): HTMLAudioElement {
   return elements![mainIdx === 0 ? 1 : 0];
 }
@@ -878,7 +860,6 @@ async function beginFade(nextTrack: Track, fadeMs: number): Promise<void> {
       pausedAt: null,
     };
     // A refused or failed start drops the blend (see the standby error listener).
-    if (!playbackAudioAllowed()) return;
     stand.play().catch((err: unknown) => {
       if (isAbortError(err) || fade?.toId !== nextTrack.id) return;
       failedBlend = { fromId: loadedId, toId: nextTrack.id };
@@ -1014,7 +995,7 @@ function completeTransition(
     const dur = Number.isFinite(stand.duration) ? stand.duration : Infinity;
     const pos = Number.isFinite(raw) ? Math.min(Math.max(raw, 0), Number.isFinite(dur) ? dur : Math.max(raw, 0)) : 0;
     flushAccum("stop");
-    accum = { id: f.toId, playedMs: 0, pendingMs: 0, lastPos: pos };
+    accum = { id: f.toId, clientEventId: createClientEventId(), playedMs: 0, pendingMs: 0, lastPos: pos };
     emitPlayEvent("start", f.to, pos, 0, 0);
     useLibrary.getState().pushHistory(f.to);
     advancingToId = f.toId;
@@ -1074,6 +1055,7 @@ let silenceTailTimer: number | null = null;
 const PROGRESS_EVERY_MS = 5000;
 interface Accum {
   id: string;
+  clientEventId: string;
   /** total listening time on this track (drives scrobble thresholds) */
   playedMs: number;
   /** listening time not yet reported (never double-counted on pause) */
@@ -1088,7 +1070,9 @@ function accumulate(trackId: string, nowPos: number): void {
   if (!state.playing) return;
   const track = state.queue[state.index];
   if (!track || track.id !== trackId) return;
-  if (!accum || accum.id !== trackId) accum = { id: trackId, playedMs: 0, pendingMs: 0, lastPos: nowPos };
+  if (!accum || accum.id !== trackId) {
+    accum = { id: trackId, clientEventId: createClientEventId(), playedMs: 0, pendingMs: 0, lastPos: nowPos };
+  }
   const delta = nowPos - accum.lastPos;
   // Seeks backwards / element resets must not register as listening time.
   if (delta > 0 && delta < 2.5) {
@@ -1118,6 +1102,7 @@ function flushAccum(type: "stop" | "pause"): void {
     }
     // The Home algorithm's memory: finished, part-heard or skipped (stores/journal).
     if (track) useJournal.getState().record(track, accum.playedMs / 1000);
+    if (track) emitPlayOutcome(track, accum.playedMs / 1000, accum.clientEventId);
     accum = null;
   }
 }
@@ -1199,7 +1184,7 @@ export function initAudioEngine(): void {
       if (cur && historyForId !== cur.id) {
         historyForId = cur.id;
         useLibrary.getState().pushHistory(cur);
-        accum = { id: cur.id, playedMs: 0, pendingMs: 0, lastPos: el().currentTime };
+        accum = { id: cur.id, clientEventId: createClientEventId(), playedMs: 0, pendingMs: 0, lastPos: el().currentTime };
         emitPlayEvent("start", cur, el().currentTime, 0, 0);
       } else if (cur) {
         emitPlayEvent("resume", cur, el().currentTime, (accum?.playedMs ?? 0) / 1000, 0);
@@ -1238,7 +1223,6 @@ export function initAudioEngine(): void {
 
   usePlayer.subscribe((state, prev) => {
     if (!elements) return;
-    if (!playbackAudioAllowed()) return;
     const cur = state.queue[state.index] ?? null;
     const prevCur = prev.queue[prev.index] ?? null;
 
@@ -1303,9 +1287,9 @@ export function initAudioEngine(): void {
         if (f && f.pausedAt != null) {
           fade = { ...f, startTs: f.startTs + (performance.now() - f.pausedAt), pausedAt: null };
           const stand = standbyEl();
-          if (stand.src && playbackAudioAllowed()) void stand.play().catch(() => undefined);
+          if (stand.src) void stand.play().catch(() => undefined);
         }
-        if (loadedId === cur?.id && el().src && playbackAudioAllowed()) {
+        if (loadedId === cur?.id && el().src) {
           el().play().catch((err: unknown) => {
             // An aborted play() is a pause() or src change winning the race —
             // not a failure (see isAbortError).
@@ -1388,15 +1372,6 @@ export function initAudioEngine(): void {
   setupAudioOutputWatch();
 }
 
-export async function syncPlaybackAudio(track: Track | null, playing: boolean): Promise<void> {
-  if (!playbackAudioAllowed() || !elements) return;
-  if (!track) {
-    if (loadedId) await loadTrack(null, false);
-  } else if (loadedId !== track.id || !el().src) {
-    await loadTrack(track, playing);
-  }
-}
-
 /** The sleep timer's "end of this song": stop instead of moving on (no
  *  repeat, no next song, no AutoPlay). True when it stopped playback. */
 function sleepStopsHere(): boolean {
@@ -1432,7 +1407,7 @@ function onTrackEnded(): void {
   if (state.repeat === "one" || (state.repeat === "all" && state.queue.length === 1)) {
     const a = el();
     a.currentTime = 0;
-    if (playbackAudioAllowed()) void a.play().catch(() => undefined);
+    void a.play().catch(() => undefined);
     return;
   }
   // At the end of the queue the store's next() hands over to AutoPlay
@@ -1445,11 +1420,11 @@ export function engineBoot(): void {
   initAudioEngine();
   const state = usePlayer.getState();
   const cur = state.queue[state.index] ?? null;
-  if (cur && playbackAudioAllowed()) void loadTrack(cur, false);
+  if (cur) void loadTrack(cur, false);
 }
 
 async function loadTrack(track: Track | null, autoplay: boolean): Promise<void> {
-  if (!elements || !playbackAudioAllowed()) return;
+  if (!elements) return;
   disarmSilenceTail();
   // A fresh load is a new playback session: any arming still waiting on a
   // start belongs to the previous track and must not fire.
@@ -1493,7 +1468,7 @@ async function loadTrack(track: Track | null, autoplay: boolean): Promise<void> 
 let loadSeq = 0;
 
 async function loadUrl(track: Track, autoplay: boolean, forceRotate: boolean): Promise<void> {
-  if (!elements || !playbackAudioAllowed()) return;
+  if (!elements) return;
   const seq = ++loadSeq;
   try {
     if (track.localPath || track.id.startsWith("local:")) {
@@ -1524,7 +1499,7 @@ async function loadUrl(track: Track, autoplay: boolean, forceRotate: boolean): P
       }
       applySpeed();
       updateMediaSession(track);
-      if ((autoplay || usePlayer.getState().playing) && playbackAudioAllowed()) {
+      if (autoplay || usePlayer.getState().playing) {
         await a.play();
       } else {
         usePlayer.setState({ buffering: false });
@@ -1561,7 +1536,7 @@ async function loadUrl(track: Track, autoplay: boolean, forceRotate: boolean): P
     }
     applySpeed();
     updateMediaSession(track);
-    if ((autoplay || usePlayer.getState().playing) && playbackAudioAllowed()) {
+    if (autoplay || usePlayer.getState().playing) {
       await a.play();
     } else {
       usePlayer.setState({ buffering: false });
