@@ -447,3 +447,9 @@ disabled and no provider catalog rows are seeded.
 - Live signed-in desktop/mobile audio and UI were not manually verified.
   Provider-backed AI recommendations remain unavailable; local/free fallbacks
   continue, and no provider credentials are shipped in client settings.
+
+### Profile pictures, SQL migrations & cross-platform parity (2026-12-13)
+
+- Added additive migration [supabase/migrations/0010-profile-avatars.sql](supabase/migrations/0010-profile-avatars.sql) (`profiles.avatar_path`, `avatar_updated_at`, `profiles_avatar_path_format`, public `avatars` bucket with owner-only write policies, `set_my_avatar`/`clear_my_avatar` `SECURITY DEFINER` RPCs, `room_state(uuid)` avatar fields, and `avatar_to_rooms` trigger) and transactional teardown migration [supabase/migrations/0011-remove-playback-sync.sql](supabase/migrations/0011-remove-playback-sync.sql) (unscheduling `gaan-playback-*` cron jobs, dropping `"playback devices receive own state"`, all 27 `playback_*` functions with `RESTRICT`, and all 5 `playback_*` tables with `RESTRICT`), while keeping `0006`/`0007`/`0009` in `supabase/archive/`. Neither migration is applied to the live project yet.
+- Added Desktop avatar crop/512x512 WebP compression (`src/lib/avatar.ts`, `src/lib/avatarImage.ts`, `src/components/AvatarCropModal.tsx`), Settings > Account photo upload/drag-and-drop/removal (`src/views/SettingsView.tsx`), main/IPC upload/remove handlers (`electron/supabase.ts`, `electron/main.ts`, `electron/preload.ts`), TopBar avatar button (`src/components/TopBar.tsx`), and Rooms member avatars (`src/lib/roomSync.ts`, `src/components/RoomPanel.tsx`).
+- Added parity/backend/live-verification documentation in `PARITY.md`, `BACKEND_CHANGES.md` (identical across Desktop and Mobile), and `LIVE_VERIFICATION_RUNBOOK.md`.
