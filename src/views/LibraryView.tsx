@@ -217,7 +217,7 @@ export function LibraryView() {
 
       <Shelf label="Spotify list">
         <button type="button" onClick={() => navigate({ name: "spotify" })} className="flex w-full max-w-[420px] items-center gap-3 rounded-2xl border border-ink-hi/10 bg-panel p-3 text-left hover:bg-ink-hi/[0.05]">
-          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-[#0c120e]"><SpotifyIcon size={28} /></span>
+          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-[#0c120e]"><SpotifyIcon className="h-7 w-7" /></span>
           <span className="min-w-0"><span className="block truncate text-[15px] font-bold text-ink-hi">Spotify</span><span className="block truncate text-[12px] text-ink-dim">{spotifyConnected ? "Your Spotify playlists and liked songs" : "Connect Spotify to browse your playlists"}</span></span>
         </button>
       </Shelf>
