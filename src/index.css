@@ -90,8 +90,8 @@ html[data-theme="light"] {
   --ink-hi: 20 20 23;
   --ink: 39 39 42;
   --ink-dim: 113 113 122;
-  --ink-faint: 161 161 170;
-  --ink-ghost: 212 212 216;
+  --ink-faint: 113 113 122;
+  --ink-ghost: 142 142 147;
   --ambient-0: 220 220 226;
   --ambient-1: 235 235 240;
   --surface-base: #F2F2F7;
@@ -114,6 +114,26 @@ html[data-theme="light"] {
   --chrome-glass-bg: rgba(242, 242, 247, 0.85);
   --top-fade-from: rgba(242, 242, 247, 0.95);
   --top-fade-mid: rgba(242, 242, 247, 0.60);
+}
+
+/* The faint/ghost ink utilities use reduced opacity in dark themes. On a light
+   canvas that made secondary labels and most small icons nearly disappear. */
+html[data-theme="light"] .text-ink-faint {
+  color: rgb(var(--ink-faint));
+}
+html[data-theme="light"] .text-ink-ghost {
+  color: rgb(var(--ink-ghost));
+}
+html[data-theme="light"] [class~="placeholder:text-ink-ghost"]::placeholder {
+  color: rgb(var(--ink-ghost));
+  opacity: 1;
+}
+html[data-theme="light"] [class~="placeholder:text-ink-faint"]::placeholder {
+  color: rgb(var(--ink-faint));
+  opacity: 1;
+}
+html[data-theme="light"] .brand-wordmark {
+  filter: brightness(0);
 }
 
 html[data-theme="olive"] {
@@ -198,6 +218,14 @@ html[data-theme="pookie"] {
   --chrome-glass-bg: rgba(33, 10, 17, 0.82);
   --top-fade-from: rgba(33, 10, 17, 0.95);
   --top-fade-mid: rgba(33, 10, 17, 0.6);
+}
+
+/* Keep native AI provider menus readable in every app theme. Windows renders
+   <option> rows with their own popup surface, so the select's foreground alone
+   can leave white text on a white menu. */
+.ai-provider-select option {
+  color: rgb(var(--ink-hi));
+  background-color: rgb(var(--panel));
 }
 
 html,
@@ -2475,6 +2503,20 @@ html.noglass .chrome-glass {
     background: rgb(38 38 42 / 0.86);
   }
 }
+html[data-theme="light"] .st-id-text {
+  text-shadow: none;
+}
+html[data-theme="light"] .st-id .st-btn {
+  color: rgb(var(--ink-hi));
+  background: rgb(var(--surface));
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.14), 0 2px 6px rgb(0 0 0 / 0.08);
+}
+@media (hover: hover) {
+  html[data-theme="light"] .st-id .st-btn:hover:not(:disabled) {
+    background: rgb(var(--panel));
+    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.18), 0 2px 7px rgb(0 0 0 / 0.1);
+  }
+}
 
 /* About: the brand's stacked lockup in the kit's proportions (the wordmark's cap height is 0.767 of
    its height, 23px here; the mark is 2.2 cap heights tall and sits 0.55 above it), then the version
@@ -3670,8 +3712,8 @@ html.reduce-motion .ob-way-go {
 
 /* ---------- fullscreen cinematic mode ----------
    The album-art-driven backdrop crossfade, the hero artwork's breathing
-   pulse and the ambient visualizer. Transform + opacity only; the
-   reduce-motion rules at the end of this file flatten all of it. */
+   pulse and the live lyric line. Transform + opacity only; the reduce-motion
+   rules at the end of this file flatten all of it. */
 
 /* Whole-layer crossfade between tracks: the previous song's atmosphere stays
    mounted underneath while the new one fades in — no flash, no dip. */
@@ -3707,47 +3749,56 @@ html.reduce-motion .ob-way-go {
   animation: fs-art-breathe 5.2s ease-in-out infinite;
 }
 
-/* Ambient visualizer — a thin symmetric waveform. Bars dance on staggered
-   loops (per-bar duration + negative delay via --dur/--delay) only while
-   audio plays; removing .is-playing settles every bar to its resting height
-   (--rest) through the transition instead of freezing mid-flight. */
-@keyframes fs-viz-dance {
-  0%,
-  100% {
-    transform: scaleY(0.22);
-  }
-  16% {
-    transform: scaleY(0.52);
-  }
-  34% {
-    transform: scaleY(0.9);
-  }
-  52% {
-    transform: scaleY(0.36);
-  }
-  70% {
-    transform: scaleY(1);
-  }
-  86% {
-    transform: scaleY(0.44);
-  }
+/* The fullscreen artwork column shows one live lyric. New lines rise into
+   place as the previous line lifts away; word timings provide a soft karaoke
+   glow without adding another audio or lyric pipeline. */
+@keyframes fs-lyric-rise {
+  from { opacity: 0; transform: translateY(16px); filter: blur(5px); }
+  to { opacity: 1; transform: translateY(0); filter: blur(0); }
 }
-.fs-viz {
-  -webkit-mask-image: linear-gradient(to right, transparent, black 18%, black 82%, transparent);
-  mask-image: linear-gradient(to right, transparent, black 18%, black 82%, transparent);
+@keyframes fs-lyric-leave {
+  from { opacity: 0.9; transform: translateY(0); filter: blur(0); }
+  to { opacity: 0; transform: translateY(-16px); filter: blur(5px); }
 }
-.fs-viz-bar {
-  width: 3px;
-  height: 100%;
-  border-radius: 999px;
-  background: rgb(255 255 255 / 0.2);
-  transform: scaleY(var(--rest, 0.14));
-  transform-origin: center;
-  transition: transform 900ms var(--ease-enter), background-color 900ms ease;
+@keyframes fs-lyric-glow {
+  0%, 100% { text-shadow: 0 0 10px rgb(255 255 255 / 0.22), 0 0 24px rgb(255 255 255 / 0.08); }
+  50% { text-shadow: 0 0 18px rgb(255 255 255 / 0.4), 0 0 34px rgb(255 255 255 / 0.16); }
 }
-.fs-viz.is-playing .fs-viz-bar {
-  background: rgb(255 255 255 / 0.32);
-  animation: fs-viz-dance var(--dur, 2.6s) ease-in-out var(--delay, 0s) infinite;
+.fs-lyric-window {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(560px, 92%);
+  height: 42px;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, transparent, black 8%, black 92%, transparent);
+  mask-image: linear-gradient(to right, transparent, black 8%, black 92%, transparent);
+}
+.fs-lyric-line {
+  grid-area: 1 / 1;
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  color: rgb(255 255 255 / 0.94);
+  font-family: theme("fontFamily.display");
+  font-size: clamp(13px, 1.05vw, 16px);
+  font-weight: 650;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fs-lyric-line > span {
+  transition: opacity 120ms linear, text-shadow 160ms ease;
+}
+.fs-lyric-enter { animation: fs-lyric-rise 360ms cubic-bezier(0.2, 0.8, 0.3, 1) both; }
+.fs-lyric-enter.is-playing {
+  animation: fs-lyric-rise 360ms cubic-bezier(0.2, 0.8, 0.3, 1) both, fs-lyric-glow 2.4s ease-in-out 360ms infinite;
+}
+.fs-lyric-exit { animation: fs-lyric-leave 320ms ease-in both; }
+.fs-lyric-line.is-playing:not(.fs-lyric-enter):not(.fs-lyric-exit) {
+  animation: fs-lyric-glow 2.4s ease-in-out infinite;
 }
 
 /* ---------- fullscreen idle ----------

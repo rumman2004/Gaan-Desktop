@@ -49,6 +49,34 @@ production verification and has not been independently checked by the agent.
 The agent did not access Supabase or operate provider keys. The test-project
 result above is operator-reported; no production migration is reported.
 
+## Shared recommendation function
+
+`supabase/functions/ai-home-recs/index.ts` serves signed-in Desktop and Mobile
+recommendation requests. It verifies the caller, reserves that account's
+quota with `reserve_ai_user_request()`, and fetches a credential through the
+service-role-only `pool_pick()` RPC. Provider keys stay in Vault and are never
+returned to a client. Guests, offline requests, an empty/disabled pool, and
+provider failures continue through the apps' local recommendation fallbacks.
+
+Before enabling this function in an environment:
+
+1. Review and apply the archived 0008 pool SQL under the safeguards above; the
+   function depends on its schema and RPCs. The project code does not assume
+   this SQL is present in production.
+2. Review and seed the provider defaults and free-model catalog with verified
+   official endpoints and current limits. Add credentials to Vault through the
+   reviewed provider administration process; do not put a key in app settings,
+   source, or CI.
+3. Deploy `ai-home-recs` with JWT verification enabled. The CLI project config
+   enables `verify_jwt`; the handler also validates the user session and
+   re-checks the caller before reserving quota.
+4. Confirm the pool is enabled and has at least one validated provider before
+   expecting AI-curated picks. Otherwise clients intentionally show their
+   existing deterministic or music-service fallback.
+
+No live function, database migration, catalog seed, or provider credential was
+deployed or changed as part of the source implementation.
+
 ## YouTube PO-token request key
 
 The Desktop `electron/po-token.ts` and Mobile

@@ -155,7 +155,7 @@ export function PlaylistFilterBar({
             onClick={() => onChipChange("all")}
             className={`h-7 px-3 rounded-full text-[12.5px] font-semibold transition-all ${
               activeChip === "all"
-                ? "bg-ink-hi text-canvas shadow-sm"
+                ? "bg-primary text-on-primary shadow-sm"
                 : "bg-ink-hi/[0.06] text-ink-hi/70 hover:bg-ink-hi/[0.1] hover:text-ink-hi"
             }`}
           >
@@ -167,7 +167,7 @@ export function PlaylistFilterBar({
               onClick={() => onChipChange(activeChip === "liked" ? "all" : "liked")}
               className={`h-7 px-3 rounded-full text-[12.5px] font-medium flex items-center gap-1.5 transition-all ${
                 activeChip === "liked"
-                  ? "bg-ink-hi text-canvas font-semibold shadow-sm"
+                  ? "bg-primary text-on-primary font-semibold shadow-sm"
                   : "bg-ink-hi/[0.06] text-ink-hi/70 hover:bg-ink-hi/[0.1] hover:text-ink-hi"
               }`}
             >
@@ -181,7 +181,7 @@ export function PlaylistFilterBar({
               onClick={() => onChipChange(activeChip === "downloaded" ? "all" : "downloaded")}
               className={`h-7 px-3 rounded-full text-[12.5px] font-medium flex items-center gap-1.5 transition-all ${
                 activeChip === "downloaded"
-                  ? "bg-ink-hi text-canvas font-semibold shadow-sm"
+                  ? "bg-primary text-on-primary font-semibold shadow-sm"
                   : "bg-ink-hi/[0.06] text-ink-hi/70 hover:bg-ink-hi/[0.1] hover:text-ink-hi"
               }`}
             >
@@ -195,7 +195,7 @@ export function PlaylistFilterBar({
               onClick={() => onChipChange(activeChip === "local" ? "all" : "local")}
               className={`h-7 px-3 rounded-full text-[12.5px] font-medium flex items-center gap-1.5 transition-all ${
                 activeChip === "local"
-                  ? "bg-ink-hi text-canvas font-semibold shadow-sm"
+                  ? "bg-primary text-on-primary font-semibold shadow-sm"
                   : "bg-ink-hi/[0.06] text-ink-hi/70 hover:bg-ink-hi/[0.1] hover:text-ink-hi"
               }`}
             >

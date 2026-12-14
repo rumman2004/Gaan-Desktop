@@ -833,7 +833,7 @@ export function Onboarding({ initial }: { initial: Screen }) {
         <div className="ob-side">
           <h1 className="ob-brand" data-intro-target>
             <img src={brandLogo} alt="" aria-hidden className="ob-brand-mark" />
-            <img src={brandText} alt="GAAN" className="ob-brand-word" />
+            <img src={brandText} alt="GAAN" className="brand-wordmark ob-brand-word" />
           </h1>
           <main className="ob-column">
             <div

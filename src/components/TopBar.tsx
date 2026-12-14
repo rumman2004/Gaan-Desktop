@@ -49,7 +49,7 @@ import brandLogo from "../assets/brand/GAAN-logo.svg";
 import brandText from "../assets/brand/GAAN-Text.svg";
 
 /** Brand mark + wordmark composed inline so the spacing follows the bar height.
-    Both SVGs are pure white — they sit directly on the dark `chrome-glass` bar.
+    The mark keeps its color; the wordmark is themed to stay legible.
     Imported as assets so Vite hashes them and rewrites the URL relative to the
     bundle (base: "./"), which is what makes them resolve under file:// in the
     packaged app — a string like "/brand/x.svg" only works on the dev server. */
@@ -65,7 +65,7 @@ function BrandHeader() {
       <img
         src={brandText}
         alt="GAAN"
-        className="h-[19px] w-auto block"
+        className="brand-wordmark h-[19px] w-auto block"
       />
     </div>
   );

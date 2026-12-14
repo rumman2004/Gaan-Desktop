@@ -61,7 +61,7 @@ GAAN is a modern desktop music player for Windows and macOS, built with Electron
 </table>
 
 ### Settings & Recommendations
-Recommendation settings use the available local and free fallbacks. Provider API-key entry is not enabled in the current app; do not add provider keys to Settings or `.env`. See the [AI provider runbook](./AI_POOL_RUNBOOK.md) for the planned server-side setup and key-handling guidance.
+Recommendation settings use the available local and free fallbacks. Provider API-key entry is not enabled in the current app; do not add provider keys to Settings or `.env`. See the [AI provider runbook](./docs/AI_POOL_RUNBOOK.md) for the planned server-side setup and key-handling guidance.
 
 ### Appearance & Theme Customizer
 ![GAAN appearance settings showing clean theme dropdown with Lucide icons](docs/screenshots/settings-appearance.jpg)
@@ -194,9 +194,13 @@ a release.
 
 AI provider credentials are not build-time or client settings. Do not add
 provider keys to GitHub Actions secrets, `.env`, or app Settings. Previously
-saved keys must be revoked at their providers; see [AI_POOL_RUNBOOK.md](./AI_POOL_RUNBOOK.md).
+saved keys must be revoked at their providers; see [AI_POOL_RUNBOOK.md](./docs/AI_POOL_RUNBOOK.md).
 
 ---
+
+## Documentation
+
+Project guides, backend setup, design notes, and release instructions are organized in the [documentation index](docs/README.md).
 
 ## Architecture
 

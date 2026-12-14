@@ -107,7 +107,12 @@ export async function curateHomePicks(
   const prompt = JSON.stringify({
     timeOfDay: dayPeriod(now),
     language: language === "any" ? null : language,
-    taste: compactTasteSummary(profile),
+    taste: {
+      ...compactTasteSummary(profile),
+      likedSongs: profile.liked.slice(0, 6).map(({ title, artist }) => ({ title, artist })),
+      searchInterests: profile.searches.slice(0, 5),
+    },
+    recentlyPlayedToAvoid: profile.recentlyPlayed.slice(0, 10).map(({ title, artist }) => ({ title, artist })),
     count: 8,
   });
 
@@ -117,7 +122,7 @@ export async function curateHomePicks(
         headline?: unknown;
         subtitle?: unknown;
         songs?: unknown;
-      }>("You are GAAN's personal music curator. Use the listener signals to make specific, varied suggestions. Return valid JSON only.", prompt);
+      }>("You are GAAN's personal music curator. Use the listener signals to make varied, specific suggestions; do not repeat recently played songs. Return valid JSON only with headline, subtitle, and a songs array containing title, artist, reason, and mood.", prompt);
       if (!result || !Array.isArray(result.songs)) return null;
       const suggestions = result.songs.flatMap((item) => {
         if (!item || typeof item !== "object") return [];

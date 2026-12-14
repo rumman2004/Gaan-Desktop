@@ -6,8 +6,9 @@
  * own, and the library's old routes for them (?liked, ?downloaded) open those pages.
  */
 import { useEffect, useState, type ReactNode } from "react";
-import { Download, Folder, FolderOpen, Heart, Library, ListMusic, Pin, PinOff } from "lucide-react";
+import { Download, Folder, FolderOpen, Heart, Library, ListMusic, Pin, PinOff, Grid2X2, List, UserRound } from "lucide-react";
 import { CollectionHero } from "../components/CollectionHero";
+import { SpotifyIcon } from "../components/SpotifyIcon";
 import { CoverStack } from "../components/CoverStack";
 import { CreateMenu } from "../components/CreateMenu";
 import { PlaylistStack, coversOf } from "../components/PlaylistStack";
@@ -19,6 +20,7 @@ import { localToTrack } from "../lib/localTrack";
 import { isPinned, useLibrary, type LibraryFolder, type PinnedSingleKey, type Playlist } from "../stores/library";
 import { usePlayer } from "../stores/player";
 import { useUI } from "../stores/ui";
+import { useSpotify } from "../lib/spotify";
 import type { LocalTrack } from "../../electron/local-library";
 import type { Track } from "../types";
 import { LikedView } from "./LikedView";
@@ -101,7 +103,10 @@ export function LibraryView() {
   const folders = useLibrary((s) => s.folders);
   const downloads = useLibrary((s) => s.downloads);
   const pinnedSingles = useLibrary((s) => s.pinnedSingles);
+  const followedArtists = useLibrary((s) => s.followedArtists);
+  const spotifyConnected = useSpotify((s) => s.status.connected);
   const [tab, setTab] = useState<LibTab>(() => tabFromParam(useUI.getState().view.param));
+  const [layout, setLayout] = useState<"grid" | "list">("grid");
   /** your local files, for Local Music's stack (and the wall) */
   const [local, setLocal] = useState<LocalTrack[]>([]);
 
@@ -206,8 +211,15 @@ export function LibraryView() {
         <CreateMenu variant="pill" />
       </CollectionHero>
 
-      <Shelf label="Collections">
-        <div className="stack-grid">{collections.map((c) => c.node)}</div>
+      <Shelf label="Liked list">
+        <div className="stack-grid">{collections.filter((c) => c.key === "liked").map((c) => c.node)}</div>
+      </Shelf>
+
+      <Shelf label="Spotify list">
+        <button type="button" onClick={() => navigate({ name: "spotify" })} className="flex w-full max-w-[420px] items-center gap-3 rounded-2xl border border-ink-hi/10 bg-panel p-3 text-left hover:bg-ink-hi/[0.05]">
+          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-[#0c120e]"><SpotifyIcon size={28} /></span>
+          <span className="min-w-0"><span className="block truncate text-[15px] font-bold text-ink-hi">Spotify</span><span className="block truncate text-[12px] text-ink-dim">{spotifyConnected ? "Your Spotify playlists and liked songs" : "Connect Spotify to browse your playlists"}</span></span>
+        </button>
       </Shelf>
 
       {folders.length > 0 && (
@@ -221,8 +233,14 @@ export function LibraryView() {
       )}
 
       <Shelf label="Playlists">
+        <div className="mb-3 flex justify-end gap-1" role="group" aria-label="Playlist layout">
+          {(["grid", "list"] as const).map((mode) => {
+            const Icon = mode === "grid" ? Grid2X2 : List;
+            return <button key={mode} type="button" aria-label={`${mode} view`} aria-pressed={layout === mode} onClick={() => setLayout(mode)} className={`rounded-lg p-2 ${layout === mode ? "bg-ink-hi/10 text-ink-hi" : "text-ink-dim hover:text-ink-hi"}`}><Icon size={18} /></button>;
+          })}
+        </div>
         {pinnedFirst.length ? (
-          <div className="stack-grid">
+          <div className={layout === "grid" ? "stack-grid" : "flex flex-col gap-2"}>
             {pinnedFirst.map((p) => (
               <PlaylistStack key={p.id} playlist={p} />
             ))}
@@ -236,6 +254,14 @@ export function LibraryView() {
             body='Use Create above to make a playlist or a folder, or right-click any song and choose "New playlist" to start one from a song you like.'
           />
         )}
+      </Shelf>
+
+      {followedArtists.length > 0 && <Shelf label="Artists">
+        <div className="stack-grid">{followedArtists.map((artist) => <CoverStack key={artist.id} covers={[artist.thumb]} title={artist.name} subtitle="Followed artist" fallback={UserRound} onOpen={() => navigate({ name: "artist", param: artist.id })} />)}</div>
+      </Shelf>}
+
+      <Shelf label="On this device">
+        <div className="stack-grid">{collections.filter((c) => c.key !== "liked").map((c) => c.node)}</div>
       </Shelf>
     </div>
   );

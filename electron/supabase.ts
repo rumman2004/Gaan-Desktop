@@ -205,6 +205,33 @@ export function sessionInfo(): SessionInfo {
   };
 }
 
+/** Call the shared AI Edge Function from the main process so renderer code never sees auth tokens. */
+export async function querySharedAi<T>(systemPrompt: string, userPrompt: string): Promise<T | null> {
+  if (sessionInfo().mode !== "account") return null;
+  const session = currentSession ?? (await supabase().auth.getSession()).data.session;
+  if (!session?.access_token) return null;
+  currentSession = session;
+  const { data, error } = await supabase().functions.invoke("ai-home-recs", {
+    body: { systemPrompt, userPrompt },
+  });
+  if (error || !data || typeof data !== "object" || !("data" in data)) return null;
+  return (data as { data: T }).data;
+}
+
+/** Securely register an owner-entered AI provider key through the maintainer-only Edge Function. */
+export async function registerAiProvider(apiKey: string, provider: string): Promise<{ provider: string; model: string } | null> {
+  if (sessionInfo().mode !== "account" || !apiKey || apiKey.length > 4096) return null;
+  const session = currentSession ?? (await supabase().auth.getSession()).data.session;
+  if (!session?.access_token) return null;
+  currentSession = session;
+  const { data, error } = await supabase().functions.invoke("ai-admin", { body: { apiKey, provider, name: `GAAN ${provider}` } });
+  if (error || !data || data.status !== "validated" || typeof data.model !== "string" || typeof data.provider !== "string") {
+    const code = typeof data?.error === "string" ? data.error : "setup_failed";
+    throw new Error(code);
+  }
+  return { provider: data.provider, model: data.model };
+}
+
 /**
  * The profile for an account just signed in. Its display name is the account's own: one left by
  * another identity doesn't come along, and a guest's name carried for a sign-up is used up.

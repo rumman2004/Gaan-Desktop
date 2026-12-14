@@ -47,7 +47,7 @@ export function SeekBar({ large = false, showRemaining = false, thin = false }: 
   return (
     <div className={`flex items-center ${large ? "gap-3 w-full" : "gap-2 w-full"}`}>
       <span
-        className={`shrink-0 text-right tabular-nums ${large ? "text-ink-faint w-12 text-[13px]" : "w-[50px] text-[12px] leading-[17px] text-[#b3b3b3]"}`}
+        className={`shrink-0 text-right tabular-nums ${large ? "text-ink-faint w-12 text-[13px]" : "w-[50px] text-[12px] leading-[17px] text-ink-dim"}`}
       >
         {fmtTime(shown)}
       </span>

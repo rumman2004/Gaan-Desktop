@@ -8,8 +8,8 @@
  *            shape, unchanged; fullscreen adds no second transport.
  *   left     the artwork as the hero (deep shadow, a whisper of ambient glow,
  *            a barely-there breathing scale while audio plays), song
- *            information and the favourite action underneath, then a small
- *            ambient visualizer as decoration.
+ *            information and the favourite action underneath, then the
+ *            current lyric line.
  *   right    the existing synced-lyrics view (LyricsView, `hero` scale) and
  *            the existing queue sheet (QueuePanel), switched by a
  *            Lyrics | Queue control.
@@ -42,8 +42,10 @@ import { shortTitle, titleSource } from "../lib/format";
 import { FitText } from "./FitText";
 import { playFragmented, useCanvas } from "../lib/canvas";
 import { useLyricsOffset } from "../lib/lyricsOffset";
+import { getPlaybackPosition } from "../lib/audio";
+import { visibleLyricLines } from "../lib/lyricsLines";
 import { useIdle } from "../lib/useIdle";
-import type { LyricsResult } from "../types";
+import type { LyricsResult, SyncedLyricLine } from "../types";
 
 /** How long the pointer rests before the controls and the cursor go (YouTube's wait). */
 const IDLE_MS = 3000;
@@ -137,45 +139,113 @@ function FsBackdrop({
   );
 }
 
-/* =============================================================== visualizer */
+/* ========================================================== live lyric line */
 
-const VIZ_BARS = 32;
+function FsLyricLine({
+  trackId,
+  lyrics,
+  loading,
+  playing,
+  offset,
+}: {
+  trackId: string;
+  lyrics: LyricsResult | null;
+  loading: boolean;
+  playing: boolean;
+  offset: number;
+}) {
+  type LyricEntry = { key: string; line: SyncedLyricLine | null; text: string };
+  const position = usePlayer((s) => s.position);
+  const buffering = usePlayer((s) => s.buffering);
+  const positionRef = useRef(position);
+  positionRef.current = position;
+  const [clock, setClock] = useState(position);
+  const [outgoing, setOutgoing] = useState<LyricEntry | null>(null);
+  const lastLine = useRef<LyricEntry | null>(null);
 
-/**
- * Ambient decoration, not an instrument: a thin symmetric waveform whose bars
- * dance on staggered CSS loops while audio plays and settle smoothly to rest
- * when it pauses. Pure CSS — no second audio pipeline (the engine plays
- * plain HTMLAudio elements; tapping them into WebAudio would break
- * cross-origin streams for a decoration).
- */
-function FsVisualizer({ playing }: { playing: boolean }) {
-  const bars = useMemo(
-    () =>
-      Array.from({ length: VIZ_BARS }, (_, i) => {
-        const r1 = ((i * 137) % 101) / 101;
-        const r2 = ((i * 61) % 97) / 97;
-        return {
-          dur: `${(2.2 + r1 * 1.6).toFixed(2)}s`,
-          delay: `${(-r2 * 3).toFixed(2)}s`,
-          rest: (0.12 + r1 * 0.1).toFixed(2),
-        };
-      }),
-    [],
-  );
-  return (
-    <div
-      aria-hidden
-      className={`fs-viz flex h-9 w-[min(300px,72%)] items-center justify-center gap-[5px] ${
+  useEffect(() => {
+    if (!playing || buffering) setClock(position);
+  }, [playing, buffering, position]);
+
+  useEffect(() => {
+    if (!playing || buffering) {
+      setClock(positionRef.current);
+      return;
+    }
+    let frame = 0;
+    const tick = (): void => {
+      const live = getPlaybackPosition();
+      setClock(Number.isFinite(live) && live > 0 ? live : positionRef.current);
+      frame = window.requestAnimationFrame(tick);
+    };
+    frame = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(frame);
+  }, [playing, buffering, trackId]);
+
+  const lines = useMemo(() => (lyrics?.synced ? visibleLyricLines(lyrics.synced) : []), [lyrics?.synced]);
+  const lyricTime = clock - offset;
+  let activeIndex = -1;
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i]!.time <= lyricTime + 0.35) activeIndex = i;
+    else break;
+  }
+  if (activeIndex < 0 && lines.length) activeIndex = 0;
+
+  const syncedLine: SyncedLyricLine | null = lines[activeIndex] ?? null;
+  const plainLine = lyrics?.plain?.split(/\r?\n/).map((line) => line.trim()).find(Boolean) ?? null;
+  const current: LyricEntry = {
+    key: `${trackId}:${syncedLine?.time ?? (plainLine ? "plain" : loading ? "loading" : "empty")}`,
+    line: syncedLine,
+    text: syncedLine?.text ?? plainLine ?? (loading ? "Finding lyrics…" : "Lyrics unavailable for this track"),
+  };
+
+  useEffect(() => {
+    if (lastLine.current?.key === current.key) return;
+    const previous = lastLine.current;
+    lastLine.current = current;
+    setOutgoing(previous);
+    const timer = window.setTimeout(() => setOutgoing(null), 360);
+    return () => window.clearTimeout(timer);
+  }, [current.key, current.line, current.text]);
+
+  const renderLine = (entry: LyricEntry, entering: boolean, exiting = false) => (
+    <span
+      key={entry.key}
+      className={`fs-lyric-line ${entering ? "fs-lyric-enter" : ""} ${exiting ? "fs-lyric-exit" : ""} ${
         playing ? "is-playing" : ""
       }`}
     >
-      {bars.map((b, i) => (
-        <span
-          key={i}
-          className="fs-viz-bar"
-          style={{ "--dur": b.dur, "--delay": b.delay, "--rest": b.rest } as CSSProperties}
-        />
-      ))}
+      {entry.line?.words?.length ? (
+        entry.line.words.map((word, i) => {
+          const progress = word.end > word.start
+            ? Math.min(1, Math.max(0, (lyricTime - word.start) / (word.end - word.start)))
+            : lyricTime >= word.start ? 1 : 0;
+          const singing = lyricTime >= word.start && lyricTime < word.end;
+          return (
+            <span
+              key={`${entry.key}:${i}`}
+              style={{
+                backgroundImage: `linear-gradient(90deg, #fff ${Math.round(progress * 100)}%, rgba(255,255,255,0.48) ${Math.round(progress * 100)}%)`,
+                WebkitBackgroundClip: "text",
+                backgroundClip: "text",
+                WebkitTextFillColor: "transparent",
+                filter: singing ? "drop-shadow(0 0 10px rgba(255,255,255,0.65))" : undefined,
+              }}
+            >
+              {word.text}
+            </span>
+          );
+        })
+      ) : (
+        entry.text
+      )}
+    </span>
+  );
+
+  return (
+    <div className="fs-lyric-window" aria-live="polite" aria-atomic="true" title={current.text}>
+      {outgoing && renderLine(outgoing, false, true)}
+      {renderLine(current, true)}
     </div>
   );
 }
@@ -561,6 +631,9 @@ export function NowPlaying() {
                   <FitText mode="auto" text={shown.artist} />
                 </div>
                 {titleSource(shown.title) && <div className="text-[12.5px] text-white/40 mt-1">From {titleSource(shown.title)}</div>}
+                <div className="mt-3 w-full flex justify-center fs-enter fs-d2">
+                  <FsLyricLine trackId={track.id} lyrics={lyrics} loading={lyricsLoading} playing={playing} offset={lyricsOffset} />
+                </div>
                 {/* Idle, the pill fades and its row closes up. */}
                 <div className="fs-chrome fs-like mt-4 h-8">
                   <button
@@ -575,12 +648,6 @@ export function NowPlaying() {
                 </div>
               </div>
 
-              {/* Full-width row so the visualizer's percentage width resolves
-                  against the column, not a fit-content wrapper — a fit-content
-                  parent made the container resolve narrow and hug left. */}
-              <div className="mt-7 w-full flex justify-center fs-enter fs-d2">
-                <FsVisualizer playing={playing} />
-              </div>
             </div>
 
             {/* RIGHT — the mode switch over the existing lyrics / queue views.

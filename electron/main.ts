@@ -997,6 +997,15 @@ function registerIpc(): void {
     }
   };
   ipc.handle("auth:getSession", () => auth.sessionInfo());
+  ipc.handle("ai:query", (_event, systemPrompt: unknown, userPrompt: unknown) => {
+    if (typeof systemPrompt !== "string" || typeof userPrompt !== "string") return null;
+    if (systemPrompt.length > 2_000 || userPrompt.length > 8_000) return null;
+    return auth.querySharedAi(systemPrompt, userPrompt);
+  });
+  ipc.handle("ai:registerProvider", (_event, apiKey: unknown, provider: unknown) => {
+    if (typeof apiKey !== "string" || apiKey.length > 4096 || typeof provider !== "string" || !["gemini", "openrouter", "groq"].includes(provider)) return null;
+    return auth.registerAiProvider(apiKey, provider);
+  });
   // ---- Accounts (Supabase) + cloud backup ----
   /**
    * Sign in / sign up / Google sign-in share this path. Guest data migrates

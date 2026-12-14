@@ -220,6 +220,10 @@ const api = {
 
   // Accounts (Supabase) + cloud backup
   authGetSession: () => ipcRenderer.invoke("auth:getSession"),
+  aiQuery: <T = unknown>(systemPrompt: string, userPrompt: string): Promise<T | null> =>
+    ipcRenderer.invoke("ai:query", systemPrompt, userPrompt),
+  aiRegisterProvider: (apiKey: string, provider: string): Promise<{ provider: string; model: string } | null> =>
+    ipcRenderer.invoke("ai:registerProvider", apiKey, provider),
   authSignUp: (username: string, password: string, displayName: string) =>
     ipcRenderer.invoke("auth:signUp", username, password, displayName),
   authSignIn: (username: string, password: string) => ipcRenderer.invoke("auth:signIn", username, password),

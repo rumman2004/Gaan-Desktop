@@ -1,8 +1,7 @@
 /**
  * AI Music Recommendations & Smart Queue Shuffle
  *
- * Local recommendation fallbacks remain active while the authenticated shared
- * AI service is unavailable. Provider requests are not sent from this client.
+ * Provider requests go through the authenticated shared AI Edge Function.
  *
  * All suggestions resolve to playable Track objects via the native bridge.
  * If any tier fails or times out, the engine falls back gracefully without
@@ -13,6 +12,7 @@ import { useSettings } from "../stores/settings";
 import { usePlayer } from "../stores/player";
 import { useUI } from "../stores/ui";
 import { requireBridge } from "./bridge";
+import { useSession } from "./session";
 import type { Track } from "../types";
 
 export interface AISongSuggestion {
@@ -60,15 +60,21 @@ export function extractJsonPayload(text: string): unknown {
 }
 
 export function hasConfiguredAiProvider(): boolean {
-  return false;
+  return useSession.getState().mode === "account" && typeof window !== "undefined" && !!window.GAAN;
 }
 
 export async function queryAiJson<T = unknown>(
-  _systemPrompt: string,
-  _userPrompt: string,
+  systemPrompt: string,
+  userPrompt: string,
   _opts: { timeoutMs?: number } = {}
 ): Promise<T | null> {
-  return null;
+  if (!hasConfiguredAiProvider()) return null;
+  try {
+    return await window.GAAN!.aiQuery<T>(systemPrompt, userPrompt);
+  } catch {
+    // Home and queue recommendations retain their existing local fallbacks.
+    return null;
+  }
 }
 
 function songSuggestions(payload: unknown): AISongSuggestion[] {

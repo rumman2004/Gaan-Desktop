@@ -6,11 +6,13 @@ release/
 .DS_Store
 .bytune-install
 .test-build
-# ByTune's Supabase project for builds (see .env.example) — never commit
+# ByTune's Supabase project for builds — never commit
 .env
+.env.example
 
 # User data (profiles, auth) — never commit
 data/
+supabase/.temp/
 # Public website source modules; these are build inputs, not user data.
 !website/src/data/
 !website/src/data/**

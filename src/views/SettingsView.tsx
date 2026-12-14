@@ -958,6 +958,28 @@ function AIPane() {
   const aiHomeRecs = useSettings((s) => s.aiHomeRecs);
   const setAiSmartShuffle = useSettings((s) => s.setAiSmartShuffle);
   const setAiHomeRecs = useSettings((s) => s.setAiHomeRecs);
+  const [providerKey, setProviderKey] = useState("");
+  const [aiProvider, setAiProvider] = useState("gemini");
+  const [savingProvider, setSavingProvider] = useState(false);
+  const [providerMessage, setProviderMessage] = useState("");
+
+  const addProvider = async (): Promise<void> => {
+    if (!providerKey.trim() || savingProvider) return;
+    setSavingProvider(true);
+    setProviderMessage("");
+    try {
+      const result = await window.GAAN?.aiRegisterProvider(providerKey.trim(), aiProvider);
+      if (!result) throw new Error("not_configured");
+      setProviderKey("");
+      setProviderMessage(`${result.provider} validated (${result.model}). The key is stored securely.`);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "setup_failed";
+      setProviderMessage(code === "forbidden" ? "This account is not registered as a GAAN maintainer." : code === "provider_key_rejected" ? "The provider rejected this key. Check the key in that provider’s dashboard and try again." : code === "provider_quota_limited" ? "This provider has no available quota for the validation request." : "Provider validation failed. Check the key, provider quota, Edge Function deployment, and pool schema.");
+    } finally {
+      setProviderKey("");
+      setSavingProvider(false);
+    }
+  };
 
   return (
     <>
@@ -974,9 +996,24 @@ function AIPane() {
           note="Use the managed AI pool to arrange upcoming songs and suggest discoveries when available"
           toggle={{ checked: aiSmartShuffle, onChange: setAiSmartShuffle }}
         />
-        <p className="px-4 pb-4 text-[12px] text-ink-hi/55">
-          The shared AI service is not available in this build. Local recommendation and queue fallbacks continue to work.
-        </p>
+      </Group>
+
+      <Group title="Managed AI providers">
+        <div className="p-4 space-y-3">
+          <p className="text-[12px] text-ink-hi/60">Free options: Gemini, OpenRouter’s free router, or Groq. Your selected key is validated and stored in GAAN’s server-side Vault. GAAN applies conservative request caps; provider limits can change.</p>
+          <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); void addProvider(); }}>
+            <select aria-label="AI provider" value={aiProvider} onChange={(event) => setAiProvider(event.target.value)} className="ai-provider-select rounded-lg border border-ink-hi/15 bg-ink-hi/5 px-2 py-2 text-[12px] text-ink-hi">
+              <option value="gemini">Gemini (free tier)</option>
+              <option value="openrouter">OpenRouter (free router)</option>
+              <option value="groq">Groq (free tier)</option>
+            </select>
+            <input aria-label={`${aiProvider} API key`} type="password" autoComplete="off" value={providerKey} onChange={(event) => setProviderKey(event.target.value)} placeholder={`${aiProvider} API key`} className="min-w-0 flex-1 rounded-lg border border-ink-hi/15 bg-ink-hi/5 px-3 py-2 text-[13px] text-ink-hi outline-none focus:border-accent" />
+            <button type="submit" disabled={!providerKey.trim() || savingProvider} className="rounded-lg bg-primary px-3 py-2 text-[12px] font-semibold text-on-primary disabled:opacity-75">{savingProvider ? "Validating…" : "Validate & save"}</button>
+          </form>
+          <p className="text-[11px] text-ink-hi/45">Groq uses <code>openai/gpt-oss-120b</code>. Add a Groq key only while its organization is on Groq’s Free plan; the same model is metered on the Developer plan.</p>
+          <p className="text-[11px] text-ink-hi/45">NVIDIA NIM free endpoints and Cohere trial keys are excluded because their free access terms do not permit serving production app users.</p>
+          {providerMessage && <p role="status" className="text-[12px] text-ink-hi/75">{providerMessage}</p>}
+        </div>
       </Group>
 
       <Group title="Recommendation fallbacks">
@@ -1757,7 +1794,7 @@ function AboutPane() {
         {/* The brand's stacked lockup, then the version and the licence, centred. */}
         <div data-setting-row className="st-about">
           <img src={brandLogo} alt="" aria-hidden className="st-about-mark" />
-          <img src={brandText} alt="GAAN" className="st-about-word" />
+          <img src={brandText} alt="GAAN" className="brand-wordmark st-about-word" />
           <p className="st-about-version">Version {versions?.app ?? "1.0.0"}</p>
           <p className="st-about-meta">Free and open source under GPL-3.0</p>
         </div>

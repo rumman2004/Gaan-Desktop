@@ -97,10 +97,10 @@ export function usePlaylistFilter(
     // 3. Sort
     switch (sortOption) {
       case "recent":
-        // Recently added: original sequence for collections where new items prepend (or swapped per user preference)
+        // Playlist additions are prepended, so stored order is newest first.
         break;
       case "oldest":
-        // Oldest added: reverse sequence
+        // Reverse the newest-first stored order.
         result.reverse();
         break;
       case "most_played":
