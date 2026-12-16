@@ -109,22 +109,40 @@ export function TheDifference() {
                 In short
               </h4>
               <p className="text-xs sm:text-sm leading-relaxed text-[var(--text-secondary)] mt-0.5 max-w-xl">
-                Free to use, open source and designed around a local music
-                library. Its features and release assets are listed openly on
-                GitHub.
+                Free to use, open source across Desktop &amp; Mac (Electron + React), Android &amp; iOS (React Native + Expo), and Native Android (Kotlin), with all release assets listed openly on GitHub.
               </p>
             </div>
           </div>
 
-          <a
-            href="https://github.com/rumman2004/Gaan-Desktop"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="section-action-primary w-full md:w-auto px-5 py-2.5 rounded-full text-xs sm:text-sm font-semibold hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] transition-opacity shrink-0 inline-flex items-center justify-center gap-2"
-          >
-            <AnimatedGithub size={16} className="size-4" aria-hidden="true" />
-            <span>View source on GitHub</span>
-          </a>
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <a
+              href="https://github.com/rumman2004/Gaan-Desktop"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="section-action-primary px-4 py-2.5 rounded-full text-xs sm:text-sm font-semibold hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] transition-opacity inline-flex items-center justify-center gap-2"
+            >
+              <AnimatedGithub size={16} className="size-4" aria-hidden="true" />
+              <span>Desktop &amp; Mac</span>
+            </a>
+            <a
+              href="https://github.com/rumman2004/Gaan-Rebuild"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="section-action-secondary px-4 py-2.5 rounded-full text-xs sm:text-sm font-semibold hover:bg-[var(--bg-secondary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] transition-colors inline-flex items-center justify-center gap-2"
+            >
+              <AnimatedGithub size={16} className="size-4" aria-hidden="true" />
+              <span>Android &amp; iOS</span>
+            </a>
+            <a
+              href="https://github.com/rumman2004/Gaan"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="section-action-secondary px-4 py-2.5 rounded-full text-xs sm:text-sm font-semibold hover:bg-[var(--bg-secondary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] transition-colors inline-flex items-center justify-center gap-2"
+            >
+              <AnimatedGithub size={16} className="size-4" aria-hidden="true" />
+              <span>Native Android</span>
+            </a>
+          </div>
         </Card>
       </Container>
     </Section>

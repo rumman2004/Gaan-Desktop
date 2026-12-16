@@ -8,13 +8,13 @@ export interface ComparisonMetric {
 export const COMPARISONS: ComparisonMetric[] = [
   { feature: "Price", gaan: "Free, every feature", commercialStreaming: "Full experience often requires a subscription", highlight: true },
   { feature: "Ads", gaan: "No ads", commercialStreaming: "Free tiers may include ads", highlight: true },
-  { feature: "Source code", gaan: "Public on GitHub, GPL-3.0", commercialStreaming: "Often closed source" },
-  { feature: "Local files", gaan: "First-class library support", commercialStreaming: "Support varies by app" },
-  { feature: "Your data", gaan: "Readable local data and backup options", commercialStreaming: "Often account-bound" },
-  { feature: "Desktop feel", gaan: "Media keys, mini player and shortcuts", commercialStreaming: "Features vary by app" },
+  { feature: "Source code", gaan: "Open source across Desktop, Mobile & Kotlin (GPL-3.0)", commercialStreaming: "Proprietary / closed source" },
+  { feature: "Local files", gaan: "First-class library support on desktop & mobile", commercialStreaming: "Support varies by app" },
+  { feature: "Your data", gaan: "Portable JSON backups & optional cloud sync", commercialStreaming: "Often account-bound" },
+  { feature: "Platforms", gaan: "Windows, macOS, Android & iOS", commercialStreaming: "Platforms vary by service" },
 ];
 
 export const HONEST_LIMITATIONS = [
-  { title: "Online sources need a connection", desc: "Streaming and online discovery depend on an internet connection. Local files remain available on the device." },
-  { title: "No iOS release", desc: "The current published builds are for Windows, macOS and Android. Check the releases page for current platform availability." },
+  { title: "Online sources need a connection", desc: "Online streaming, search, and Rooms depend on an active connection. Local files and downloaded tracks play fully offline." },
+  { title: "Sideloading required on iOS", desc: "The React Native + Expo cross-platform edition provides unsigned .ipa packages for iOS 16.4+, installed via AltStore, SideStore, Sideloadly or TrollStore rather than the App Store." },
 ];

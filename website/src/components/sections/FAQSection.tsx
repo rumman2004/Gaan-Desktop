@@ -119,15 +119,21 @@ export function FAQSection() {
               rel="noopener noreferrer"
               className="section-action-secondary inline-flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors hover:bg-[var(--bg-secondary)] sm:text-sm"
             >
-              <span>Open an Issue</span> <ExternalLink className="size-3.5" aria-hidden="true" />
+              <span>Desktop &amp; Mac Issues</span> <ExternalLink className="size-3.5" aria-hidden="true" />
             </a>
             <a
-              href="https://github.com/rumman2004/Gaan-Desktop"
+              href="https://github.com/rumman2004/Gaan-Rebuild/issues"
               target="_blank"
               rel="noopener noreferrer"
+              className="section-action-secondary inline-flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors hover:bg-[var(--bg-secondary)] sm:text-sm"
+            >
+              <span>Android &amp; iOS Issues</span> <ExternalLink className="size-3.5" aria-hidden="true" />
+            </a>
+            <a
+              href="#editions"
               className="section-action-primary inline-flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-opacity hover:opacity-90 sm:text-sm"
             >
-              <span>View Source</span> <ExternalLink className="size-3.5" aria-hidden="true" />
+              <span>All 3 Repos</span>
             </a>
           </div>
         </Card>

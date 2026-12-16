@@ -1,3 +1,10 @@
+export interface FAQItem {
+  id: string;
+  question: string;
+  answer: string;
+  category: FAQCategoryKey;
+}
+
 export type FAQCategoryKey =
   | "all"
   | "general"
@@ -8,108 +15,93 @@ export type FAQCategoryKey =
   | "rooms"
   | "troubleshooting";
 
-export interface FAQItem {
-  id: string;
-  question: string;
-  answer: string;
-  category: FAQCategoryKey;
-}
+export const FAQ_CATEGORIES = [
+  { key: "all" as FAQCategoryKey, label: "All Questions" },
+  { key: "general" as FAQCategoryKey, label: "General & Licensing" },
+  { key: "installation" as FAQCategoryKey, label: "Editions & Installation" },
+  { key: "playback" as FAQCategoryKey, label: "Playback & Audio" },
+  { key: "library" as FAQCategoryKey, label: "Library & Playlists" },
+  { key: "account" as FAQCategoryKey, label: "Privacy & Accounts" },
+  { key: "rooms" as FAQCategoryKey, label: "Rooms" },
+];
 
 export const FAQS: FAQItem[] = [
   {
     id: "what-is-gaan",
-    question: "What is Gaan?",
-    answer: "Gaan brings online music, your own files, playlists and synced lyrics together in one music player. Desktop releases are available for Windows and macOS, with a companion Android app.",
+    question: "What is Gaan, and how are the three editions divided?",
+    answer: "Gaan brings online streaming, your own local collection, playlists and synced lyrics into three purpose-built open-source apps: **Gaan Desktop** (Electron + React for Windows & macOS), **Gaan Mobile** (React Native + Expo cross-platform for Android & iOS), and **Gaan** (native Kotlin Android client).",
     category: "general",
+  },
+  {
+    id: "which-mobile-app",
+    question: "What is the difference between Gaan Mobile and Gaan (Native Android)?",
+    answer: "**Gaan Mobile** (React Native + Expo) targets both Android and iOS with unified UI parity to Desktop, native Swift/Kotlin dual-deck DSP, Home Screen widgets, and adaptive tablet views. **Gaan** (Native Kotlin) is built specifically for Android with Material You theming, Echo Find song recognition, and Data Saver mode.",
+    category: "installation",
   },
   {
     id: "is-gaan-free",
     question: "Is Gaan free to use?",
-    answer: "Yes. Gaan is free to download and use, and its source is published under GPL-3.0. There are no ads, subscriptions or paid tiers. You can use the player as a guest; a free account is only needed for Gaan Rooms.",
+    answer: "Yes. Every edition of Gaan is 100% free to download and use under the GPL-3.0 open-source license. There are zero ads, subscriptions or locked tiers. Core playback, streaming, local files and lyrics work without an account; an account is only needed for cloud sync and Gaan Rooms.",
     category: "general",
   },
   {
     id: "open-source",
-    question: "Is all of Gaan open source?",
-    answer: "The Gaan Desktop source is public on GitHub under GPL-3.0, and the Android app has a public source repository too. You can inspect the code, report issues and contribute. [View Gaan Desktop source](https://github.com/rumman2004/Gaan-Desktop) · [View Android source](https://github.com/rumman2004/Gaan)",
+    question: "Are all three editions open source?",
+    answer: "Yes. Every repository is public on GitHub under GPL-3.0 so anyone can review the source, build locally or contribute: [Gaan Desktop](https://github.com/rumman2004/Gaan-Desktop) · [Gaan Mobile (Android & iOS)](https://github.com/rumman2004/Gaan-Rebuild) · [Gaan (Native Android)](https://github.com/rumman2004/Gaan)",
     category: "general",
   },
   {
-    id: "privacy-and-download-safety",
-    question: "Does Gaan collect analytics, and where should I download it?",
-    answer: "Gaan's website does not use analytics scripts or tracking pixels. Library paths and downloads stay on your device; optional account features sync the supported data described in the privacy information. Download desktop builds from this site's Downloads section or the official [Gaan Desktop GitHub Releases](https://github.com/rumman2004/Gaan-Desktop/releases). The installers are not code-signed, so Windows SmartScreen or macOS Gatekeeper may show a first-launch warning.",
-    category: "account",
-  },
-  {
     id: "system-requirements",
-    question: "What devices and system versions does Gaan support?",
-    answer: "Gaan Desktop supports 64-bit Windows 10 version 1903 or later and Windows 11, with 4 GB RAM and 200 MB of disk space. On Mac, it supports macOS 12 or later on Intel and Apple Silicon. The Android app supports Android 8.0 or later. Current packages and platform-specific installation steps are listed in the Downloads section.",
+    question: "What operating systems and versions are supported?",
+    answer: "**Gaan Desktop** supports Windows 10 (1903+) / Windows 11 (x64) and macOS 12+ (Apple Silicon & Intel). **Gaan Mobile** supports Android 7.0+ and iOS / iPadOS 16.4+. **Gaan (Native Kotlin)** supports Android 8.0+.",
     category: "installation",
   },
   {
     id: "mobile-apps",
-    question: "Is there an Android or iOS version?",
-    answer: "Gaan has an Android app for Android 8.0 and newer. There is no iPhone or iPad release at this time. Check the official releases for current availability.",
+    question: "How do I install Gaan on Android or iOS?",
+    answer: "On Android, pick either **Gaan Mobile** or **Gaan (Native Android)** in the Downloads section and download the recommended Universal `.apk` package. On iOS 16.4+, download the unsigned `.ipa` under **Gaan Mobile** and sideload it using **AltStore**, **SideStore**, **Sideloadly**, or **TrollStore**.",
     category: "installation",
   },
   {
+    id: "privacy-and-download-safety",
+    question: "Does Gaan track listening or analytics, and where are official builds hosted?",
+    answer: "Neither this website nor the Gaan apps include advertising SDKs or tracking pixels. Local folders and downloaded tracks stay on your device. Only download installers from this site or our verified GitHub Releases ([Desktop](https://github.com/rumman2004/Gaan-Desktop/releases) · [Android & iOS](https://github.com/rumman2004/Gaan-Rebuild/releases) · [Native Android](https://github.com/rumman2004/Gaan/releases)).",
+    category: "account",
+  },
+  {
     id: "local-file-support",
-    question: "Can I add my own music, and which formats work?",
-    answer: "Yes. Add your local music folders to the library and play supported formats including MP3, AAC/M4A, FLAC, ALAC, WAV, AIFF, OGG Vorbis and Opus. Gaan reads supported tags and embedded album artwork. Local files remain available offline.",
+    question: "Can I play my own audio files, and which formats work?",
+    answer: "Yes. Point Gaan at local folders on Windows, macOS, Android or iOS to index formats including MP3, AAC/M4A, FLAC, ALAC, WAV, AIFF, OGG Vorbis and Opus, complete with embedded cover artwork and metadata tags.",
     category: "library",
   },
   {
-    id: "gaan-vs-local-players",
-    question: "When should I choose Gaan over a local music player?",
-    answer: "Choose Gaan if you want online listening and your local collection in one app, with playlists, lyrics and cross-device features. If you only play files you own and want a long-established, local-library-focused player, MusicBee or foobar2000 may suit you better.",
-    category: "general",
-  },
-  {
     id: "online-listening-offline",
-    question: "Does online listening work offline?",
-    answer: "Online listening and discovery need an internet connection. Music stored on your device, and songs you have downloaded, can play offline.",
+    question: "Does Gaan work offline without an internet connection?",
+    answer: "Streaming discovery and Rooms require an internet connection. Local music stored on your device and any songs downloaded for offline listening work anytime without internet access.",
     category: "playback",
   },
   {
     id: "spotify-playlist-import",
-    question: "Can I import a Spotify playlist?",
-    answer: "Yes. Paste a supported public playlist link from Spotify or YouTube Music into Gaan's import flow. Gaan looks for matching tracks in supported online sources and your local library; tracks it cannot match may not be available. Public playlist imports do not require Spotify sign-in.",
+    question: "Can I import playlists from Spotify?",
+    answer: "Yes. Paste a public Spotify or YouTube Music playlist URL or link your Spotify profile inside **Gaan Mobile** / **Gaan Desktop** to match your playlists cleanly.",
     category: "library",
   },
   {
     id: "gaan-rooms",
     question: "How does listening together in Gaan Rooms work?",
-    answer: "Rooms let people listen together in sync using a shared queue. Create or join a Room with a free Gaan account, then invite friends with the room's join details. Room playback uses supported online tracks; local files are not shared with other listeners.",
+    answer: "Rooms let friends listen together in real-time synchronization across Desktop & Mobile. Sign into a free Gaan account, create or join a Room, and control a shared queue together.",
     category: "rooms",
   },
   {
     id: "lyrics-sources",
-    question: "Where do Gaan's synced lyrics come from?",
-    answer: "Gaan checks supported lyric providers, including LRCLIB and other public sources. The available timing can vary by track and provider: some lyrics sync word by word, others line by line, and some may not be available. You can adjust lyric timing when needed.",
+    question: "Where do synchronized lyrics come from?",
+    answer: "Gaan queries open lyrics providers including LRCLIB alongside public lyrics databases, supporting multilingual / RTL scripts and +/- millisecond timing offset adjustments.",
     category: "playback",
   },
   {
-    id: "account-required",
-    question: "Do I need an account to use Gaan?",
-    answer: "No. Guest mode includes the core player, online listening, local files, lyrics and playlist imports. Create a free account if you want supported library data and settings to sync between computers, or if you want to use Gaan Rooms. Local file paths, downloads and secrets stay on your device, and you can export supported library data and settings to a backup.",
-    category: "account",
-  },
-  {
-    id: "update-gaan",
-    question: "How do I get the latest Gaan release?",
-    answer: "The Downloads section shows the current packages for Windows, macOS and Android and links to the official release pages. You can also check [Gaan Desktop Releases on GitHub](https://github.com/rumman2004/Gaan-Desktop/releases) or the [Android releases](https://github.com/rumman2004/Gaan/releases) for the latest version and release notes.",
-    category: "installation",
-  },
-  {
     id: "official-downloads",
-    question: "Where is the official Gaan download?",
-    answer: "Use the Downloads section on this site or download from the official GitHub release pages: [Gaan Desktop](https://github.com/rumman2004/Gaan-Desktop/releases) and [Gaan for Android](https://github.com/rumman2004/Gaan/releases). Check the repository and release details before installing a build from another source.",
-    category: "installation",
-  },
-  {
-    id: "install-gaan",
-    question: "How do I install Gaan on Windows, macOS or Android?",
-    answer: "Choose your platform and package in the Downloads section for the current step-by-step instructions. Windows uses an .exe installer; macOS uses a .dmg for Intel or Apple Silicon; Android uses an APK. Because desktop releases are not code-signed, Windows SmartScreen or macOS Gatekeeper may ask you to confirm the first launch. Your library data is designed to remain available across reinstalls; export a backup before making major changes.",
+    question: "Where can I verify release checksums and changelogs?",
+    answer: "Every release card in the Downloads section links directly to GitHub release notes and publishes `SHA256SUMS.txt` verification hashes for Android & iOS mobile releases: [Desktop](https://github.com/rumman2004/Gaan-Desktop/releases) · [Mobile (Android & iOS)](https://github.com/rumman2004/Gaan-Rebuild/releases) · [Native Android](https://github.com/rumman2004/Gaan/releases).",
     category: "installation",
   },
 ];

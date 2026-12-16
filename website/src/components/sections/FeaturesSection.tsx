@@ -64,8 +64,8 @@ const FILTERS: { key: FilterKey; label: string; icon: LucideIcon }[] = [
   { key: "personalization", label: "Personalization", icon: SlidersHorizontal },
   { key: "discovery", label: "Discovery", icon: Search },
   { key: "social", label: "Rooms & Social", icon: Users },
-  { key: "desktop", label: "Desktop Integration", icon: Monitor },
-  { key: "android", label: "Android Experience", icon: Smartphone },
+  { key: "desktop", label: "Desktop & Mac", icon: Monitor },
+  { key: "android", label: "Mobile Editions", icon: Smartphone },
   { key: "privacy", label: "Privacy & Open Source", icon: Shield },
 ];
 
@@ -118,9 +118,11 @@ const GROUPS: Group[] = [
     { icon: Monitor, title: "Mini Player", desc: "Switch to a compact player while you work.", backgroundEffect: CARD_BACKGROUNDS.features["Mini Player"] },
     { icon: Keyboard, title: "Keyboard Shortcuts", desc: "Control playback and navigate with keyboard shortcuts." },
   ] },
-  { key: "android", icon: Smartphone, title: "Android Experience", desc: "A dedicated Gaan app for Android phones and tablets.", features: [
-    { icon: Smartphone, title: "Android App", desc: "Take your playlists and online listening on Android." },
-    { icon: Folder, title: "Local Files", desc: "Browse music stored on your Android device." },
+  { key: "android", icon: Smartphone, title: "Mobile Editions", desc: "Choose between Android & iOS cross-platform (React Native + Expo) or Native Android (Kotlin).", features: [
+    { icon: Smartphone, title: "Android & iOS Apps", desc: "Stream music and browse your library in React Native + Expo (Android & iOS) or Kotlin (Android)." },
+    { icon: Zap, title: "Home Screen Widgets", desc: "Turntable, Record, and Compact player widgets for Android & iOS." },
+    { icon: SlidersVertical, title: "Native Mobile Audio DSP", desc: "Custom Kotlin & Swift dual-deck crossfade, 10-band EQ, and 32-band FFT visuals." },
+    { icon: Folder, title: "Local Files & Offline", desc: "Play audio files stored on your device and download tracks for offline listening." },
   ] },
   { key: "privacy", icon: Shield, title: "Privacy & Open Source", desc: "Understand the project and keep control over your library.", features: [
     { icon: Code2, title: "GPL-3.0 Source", desc: "Inspect the public source code and contribute on GitHub.", backgroundEffect: CARD_BACKGROUNDS.features["GPL-3.0 Source"] },
@@ -129,7 +131,7 @@ const GROUPS: Group[] = [
 ];
 
 const MORE_STATS: { icon: LucideIcon; title: string; desc: string }[] = [
-  { icon: LayoutGrid, title: "Cross-Platform", desc: "Desktop & Android" },
+  { icon: LayoutGrid, title: "Cross-Platform", desc: "Desktop, Android & iOS" },
   { icon: Code2, title: "Open Source", desc: "Free to use & modify" },
   { icon: Shield, title: "No Ads", desc: "A clean, uninterrupted experience" },
   { icon: RefreshCw, title: "Actively Updated", desc: "New features and improvements regularly" },

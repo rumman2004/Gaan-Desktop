@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { ChevronDown } from "@/components/ui/animated-icons";
 import { DownloadIcon as AnimatedDownload } from "../ui/download";
 import { GithubIcon as AnimatedGithub } from "../ui/github";
@@ -8,6 +8,7 @@ import { IconButton } from "../ui/IconButton";
 import { Dropdown } from "../ui/Dropdown";
 import { cn } from "../../lib/utils";
 import { useReleases } from "../../lib/releases";
+import { NAV_ITEMS } from "../../data/navigation";
 
 export interface NavbarProps {
   className?: string;
@@ -18,44 +19,49 @@ export function Navbar({ className }: NavbarProps) {
   const [activeSection, setActiveSection] = useState("");
   const releases = useReleases();
 
-  const navLinks = [
-    { label: "The Player", href: "#player" },
-    { label: "Features", href: "#features" },
-    { label: "Showcase", href: "#showcase" },
-    { label: "Desktop", href: "#desktop" },
-    { label: "Library", href: "#library" },
-    { label: "The Difference", href: "#difference" },
-    { label: "Downloads", href: "#downloads" },
-    { label: "FAQ", href: "#faq" },
-  ];
+  const navLinks = NAV_ITEMS;
 
   const downloadItems = [
     {
-      key: "windows",
-      label: "Windows (x64 Installer)",
+      key: "desktop-windows",
+      label: "Desktop · Windows (.exe)",
       onClick: () => {
         window.location.href = releases.desktop.windowsExeUrl;
       },
     },
     {
-      key: "mac-arm",
-      label: "macOS (Apple Silicon)",
+      key: "desktop-mac-arm",
+      label: "Desktop · macOS Apple Silicon",
       onClick: () => {
         window.location.href = releases.desktop.macArm64DmgUrl;
       },
     },
     {
-      key: "mac-intel",
-      label: "macOS (Intel)",
+      key: "desktop-mac-intel",
+      label: "Desktop · macOS Intel",
       onClick: () => {
         window.location.href = releases.desktop.macX64DmgUrl;
       },
     },
     {
-      key: "android",
-      label: "Android APK (Mobile)",
+      key: "mobile-android",
+      label: "Android & iOS · Android Universal (.apk)",
       onClick: () => {
-        window.location.href = releases.mobile.apkArm64Url;
+        window.location.href = releases.mobile.androidUniversalUrl;
+      },
+    },
+    {
+      key: "mobile-ios",
+      label: "Android & iOS · iOS (.ipa)",
+      onClick: () => {
+        window.location.href = releases.mobile.iosIpaUrl;
+      },
+    },
+    {
+      key: "kotlin-android",
+      label: "Native Android · Universal (.apk)",
+      onClick: () => {
+        window.location.href = releases.kotlin.apkUniversalUrl;
       },
     },
   ];
@@ -140,6 +146,7 @@ export function Navbar({ className }: NavbarProps) {
           <div className="hidden sm:block">
             <Dropdown
               align="right"
+              className="min-w-64"
               trigger={
                 <Button
                   variant="primary"

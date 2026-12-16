@@ -1,5 +1,4 @@
-import React from "react";
-import { Github, CircleHelp } from "@/components/ui/animated-icons";
+import { Github, Smartphone, Layers } from "@/components/ui/animated-icons";
 import { cn } from "../../lib/utils";
 import { IconButton } from "../ui/IconButton";
 
@@ -11,14 +10,19 @@ export interface SocialLinksProps {
 export function SocialLinks({ className, size = "md" }: SocialLinksProps) {
   const links = [
     {
-      label: "GitHub Repository",
+      label: "Gaan Desktop on GitHub (Electron + React)",
       href: "https://github.com/rumman2004/Gaan-Desktop",
       icon: <Github className="size-4" />,
     },
     {
-      label: "Report an Issue",
-      href: "https://github.com/rumman2004/Gaan-Desktop/issues",
-      icon: <CircleHelp className="size-4" />,
+      label: "Gaan Mobile on GitHub (React Native + Expo · Android & iOS)",
+      href: "https://github.com/rumman2004/Gaan-Rebuild",
+      icon: <Layers className="size-4" />,
+    },
+    {
+      label: "Gaan on GitHub (Native Android · Kotlin)",
+      href: "https://github.com/rumman2004/Gaan",
+      icon: <Smartphone className="size-4" />,
     },
   ];
 
@@ -35,6 +39,7 @@ export function SocialLinks({ className, size = "md" }: SocialLinksProps) {
           <IconButton
             icon={link.icon}
             aria-label={link.label}
+            tooltip={link.label}
             size={size}
             className="hover:border-[var(--text-primary)]"
           />

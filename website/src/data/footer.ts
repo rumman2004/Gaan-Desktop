@@ -13,36 +13,38 @@ export const FOOTER_COLUMNS: FooterColumn[] = [
   {
     title: "Product",
     links: [
+      { label: "Editions Overview", href: "#editions" },
       { label: "Features", href: "#features" },
-      { label: "Desktop", href: "#desktop" },
-      { label: "Android", href: "#downloads" },
-      { label: "Download", href: "#downloads" },
-      { label: "What's New", href: "https://github.com/rumman2004/Gaan-Desktop/releases", isExternal: true },
+      { label: "UI Showcase", href: "#showcase" },
+      { label: "Desktop & Mac", href: "#desktop" },
+      { label: "Downloads", href: "#downloads" },
     ],
   },
   {
-    title: "Resources",
+    title: "Apps & Releases",
     links: [
-      { label: "Documentation", href: "https://github.com/rumman2004/Gaan-Desktop/blob/main/README.md", isExternal: true },
-      { label: "FAQ", href: "#faq" },
+      { label: "Desktop & Mac (Electron + React)", href: "https://github.com/rumman2004/Gaan-Desktop/releases/latest", isExternal: true },
+      { label: "Android & iOS (React Native + Expo)", href: "https://github.com/rumman2004/Gaan-Rebuild/releases/latest", isExternal: true },
+      { label: "Native Android (Kotlin)", href: "https://github.com/rumman2004/Gaan/releases/latest", isExternal: true },
       { label: "Install Guide", href: "#downloads" },
-      { label: "Release Assets", href: "https://github.com/rumman2004/Gaan-Desktop/releases/latest", isExternal: true },
-      { label: "Project README", href: "https://github.com/rumman2004/Gaan-Desktop/blob/main/README.md", isExternal: true },
+      { label: "FAQ", href: "#faq" },
     ],
   },
   {
-    title: "Community",
+    title: "Source Code",
     links: [
-      { label: "GitHub", href: "https://github.com/rumman2004/Gaan-Desktop", isExternal: true },
+      { label: "Desktop & Mac Repository", href: "https://github.com/rumman2004/Gaan-Desktop", isExternal: true },
+      { label: "Mobile (Android & iOS) Repository", href: "https://github.com/rumman2004/Gaan-Rebuild", isExternal: true },
+      { label: "Native Android (Kotlin) Repository", href: "https://github.com/rumman2004/Gaan", isExternal: true },
       { label: "Report an Issue", href: "https://github.com/rumman2004/Gaan-Desktop/issues", isExternal: true },
-      { label: "Contribute", href: "https://github.com/rumman2004/Gaan-Desktop/pulls", isExternal: true },
-      { label: "Android Source", href: "https://github.com/rumman2004/Gaan", isExternal: true },
     ],
   },
   {
-    title: "Legal",
+    title: "Licensing",
     links: [
-      { label: "GPL-3.0 License", href: "https://github.com/rumman2004/Gaan-Desktop/blob/main/LICENSE", isExternal: true },
+      { label: "Desktop License (GPL-3.0)", href: "https://github.com/rumman2004/Gaan-Desktop/blob/main/LICENSE", isExternal: true },
+      { label: "Mobile License (GPL-3.0)", href: "https://github.com/rumman2004/Gaan-Rebuild/blob/main/LICENSE", isExternal: true },
+      { label: "Android License (GPL-3.0)", href: "https://github.com/rumman2004/Gaan/blob/main/LICENSE", isExternal: true },
     ],
   },
 ];

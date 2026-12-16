@@ -25,22 +25,22 @@ export function SegmentedControl<T extends string = string>({
   className,
 }: SegmentedControlProps<T>) {
   const sizeMap = {
-    sm: "h-10 p-0.5 text-xs sm:h-9",
-    md: "h-11 p-1 text-sm",
-    lg: "h-13 p-1.5 text-base",
+    sm: "min-h-10 p-1 text-xs sm:min-h-9 sm:p-0.5",
+    md: "min-h-11 p-1 text-xs sm:text-sm",
+    lg: "min-h-13 p-1.5 text-sm sm:text-base",
   };
 
   const itemSizeMap = {
-    sm: "px-2 py-1 sm:px-3",
-    md: "px-4 py-1.5",
-    lg: "px-6 py-2",
+    sm: "px-2.5 py-1.5 sm:px-3 sm:py-1",
+    md: "px-2.5 py-1.5 sm:px-4 sm:py-1.5",
+    lg: "px-4 py-2 sm:px-6",
   };
 
   return (
     <div
       role="group"
       className={cn(
-        "inline-flex items-center rounded-full bg-[var(--bg-secondary)] border border-[var(--border-subtle)] select-none",
+        "inline-flex max-w-full flex-wrap sm:flex-nowrap items-center justify-center gap-0.5 rounded-2xl sm:rounded-full bg-[var(--bg-secondary)] border border-[var(--border-subtle)] select-none",
         sizeMap[size],
         className
       )}
@@ -57,7 +57,7 @@ export function SegmentedControl<T extends string = string>({
             disabled={opt.disabled}
             onClick={() => onChange(opt.value)}
             className={cn(
-              "inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-full font-medium transition-all duration-200 cursor-pointer whitespace-nowrap",
+              "inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl sm:rounded-full font-medium transition-all duration-200 cursor-pointer whitespace-nowrap",
               itemSizeMap[size],
               isSelected
                 ? "bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] shadow-sm"
@@ -65,7 +65,7 @@ export function SegmentedControl<T extends string = string>({
               opt.disabled && "opacity-40 pointer-events-none"
             )}
           >
-            {opt.icon && <span className="size-4 shrink-0">{opt.icon}</span>}
+            {opt.icon && <span className="flex items-center justify-center size-3.5 sm:size-4 shrink-0">{opt.icon}</span>}
             <span>{opt.label}</span>
           </button>
         );

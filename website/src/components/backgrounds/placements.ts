@@ -15,6 +15,11 @@ export const CARD_BACKGROUNDS = {
     "Local music belongs here": "dotGrid",
     "Open source, in the open": "gradientAscii",
   },
+  editions: {
+    "Desktop & Mac": "fluxLines",
+    "Android & iOS": "pixelBlast",
+    "Native Android": "dotGrid",
+  },
   features: {
     "Playlist Import": "shapeGrid",
     "Listen Together": "webThreads",
@@ -50,6 +55,7 @@ export const CARD_BACKGROUNDS = {
   sections: { githubStats: "softAurora" },
 } as const satisfies {
   objective: Record<string, BackgroundEffectName>;
+  editions: Record<string, BackgroundEffectName>;
   features: Record<string, BackgroundEffectName>;
   playback: Record<string, BackgroundEffectName>;
   desktop: Record<string, BackgroundEffectName>;

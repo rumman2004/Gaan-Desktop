@@ -1,9 +1,10 @@
-import React, { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Navbar } from "../components/shared/Navbar";
 import { Footer } from "../components/shared/Footer";
 
 import { HeroSection } from "../components/sections/HeroSection";
 import { ObjectiveSection } from "../components/sections/Objectivesection";
+import { EditionsSection } from "../components/sections/EditionsSection";
 import { FeaturesSection } from "../components/sections/FeaturesSection";
 import { UIUXShowcase } from "../components/sections/UI-UX-Showcase";
 import { PlaybackAudio } from "../components/sections/Playback&Audio";
@@ -13,10 +14,37 @@ import { TheDifference } from "../components/sections/TheDifference";
 import { DownloadSection } from "../components/sections/DownloadSection";
 import { GitHubStats } from "../components/features/GitHubStats";
 import { FAQSection } from "../components/sections/FAQSection";
+import { getDefaultEditionForPlatform } from "../components/features/DownloadCard";
+import { type AppEdition } from "../data/apps";
+import { type ShowcaseEdition } from "../data/screenshots";
+import { type TargetPlatform } from "../data/downloads";
 
-type Platform = "windows" | "mac" | "android" | "other";
+type Platform = "windows" | "mac" | "android" | "ios" | "other";
 
 export function Home({ detectedOS }: { detectedOS: Platform }) {
+  const downloadPlatform: TargetPlatform =
+    detectedOS === "windows" || detectedOS === "mac" || detectedOS === "android" || detectedOS === "ios"
+      ? detectedOS
+      : "windows";
+
+  const [showcaseEdition, setShowcaseEdition] = useState<ShowcaseEdition>(() =>
+    detectedOS === "android" || detectedOS === "ios" ? "mobile" : "desktop"
+  );
+
+  const [downloadEdition, setDownloadEdition] = useState<AppEdition>(() =>
+    getDefaultEditionForPlatform(downloadPlatform)
+  );
+
+  // Sync initial OS detection once ua settles on client
+  useEffect(() => {
+    setDownloadEdition(getDefaultEditionForPlatform(downloadPlatform));
+    if (detectedOS === "android" || detectedOS === "ios") {
+      setShowcaseEdition("mobile");
+    } else {
+      setShowcaseEdition("desktop");
+    }
+  }, [detectedOS, downloadPlatform]);
+
   useEffect(() => {
     if (typeof window !== "undefined") {
       if ("scrollRestoration" in window.history) {
@@ -27,11 +55,6 @@ export function Home({ detectedOS }: { detectedOS: Platform }) {
       }
     }
   }, []);
-
-  const downloadPlatform =
-    detectedOS === "windows" || detectedOS === "mac" || detectedOS === "android"
-      ? detectedOS
-      : "windows";
 
   return (
     <div className="min-h-screen bg-[var(--bg-primary)] text-[var(--text-primary)] antialiased selection:bg-[var(--text-primary)] selection:text-[var(--bg-primary)]">
@@ -46,36 +69,48 @@ export function Home({ detectedOS }: { detectedOS: Platform }) {
         {/* 2. Objective / Why Gaan */}
         <ObjectiveSection />
 
-        {/* 3. Features Section (GSAP Filtering) */}
+        {/* 3. Three Editions Selector (Desktop & Mac, Android & iOS, Native Android) */}
+        <EditionsSection
+          onSelectForShowcase={(ed) => setShowcaseEdition(ed)}
+          onSelectForDownload={(ed) => setDownloadEdition(ed)}
+        />
+
+        {/* 4. Features Section (GSAP Filtering) */}
         <FeaturesSection />
 
-        {/* 4. UI / UX Showcase */}
-        <UIUXShowcase />
+        {/* 5. UI / UX Showcase (3-Edition Switcher) */}
+        <UIUXShowcase
+          edition={showcaseEdition}
+          onEditionChange={setShowcaseEdition}
+        />
 
-        {/* 5. Playback & Audio */}
+        {/* 6. Playback & Audio */}
         <PlaybackAudio />
 
-        {/* 6. Desktop Experience */}
+        {/* 7. Desktop Experience */}
         <DesktopExperience />
 
-        {/* 7. Your Library */}
+        {/* 8. Your Library */}
         <YourLibrary />
 
-        {/* 8. The Difference */}
+        {/* 9. The Difference */}
         <TheDifference />
 
-        {/* 9. Download Section */}
-        <DownloadSection initialPlatform={downloadPlatform} />
+        {/* 10. Download Section (3-Edition Switcher) */}
+        <DownloadSection
+          initialPlatform={downloadPlatform}
+          edition={downloadEdition}
+          onEditionChange={setDownloadEdition}
+        />
 
         <GitHubStats />
 
-        {/* 10. FAQ Section */}
+        {/* 11. FAQ Section */}
         <FAQSection />
       </main>
 
-      {/* 11. Footer */}
+      {/* 12. Footer */}
       <Footer />
-
     </div>
   );
 }

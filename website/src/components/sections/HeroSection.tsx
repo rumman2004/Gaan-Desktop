@@ -1,10 +1,9 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Code2, Ban } from "@/components/ui/animated-icons";
 import { Container } from "../shared/Container";
 import { Section } from "../shared/Section";
 import { Button } from "../ui/Button";
-import { Waveform } from "../features/Waveform";
-import { PlatformIcon, type SupportedPlatform } from "../shared/PlatformIcon";
+import { PlatformIcon } from "../shared/PlatformIcon";
 import { TextAnimate } from "../magicui/text-animate";
 import { MorphingText } from "../magicui/morphing-text";
 import GhostFibers from "../magicui/ghost-fibers";
@@ -12,12 +11,13 @@ import { useTheme } from "../../hooks/useTheme";
 import { DownloadIcon as AnimatedDownload } from "../ui/download";
 import { GithubIcon as AnimatedGithub } from "../ui/github";
 
-export type Platform = "windows" | "mac" | "android" | "other";
+export type Platform = "windows" | "mac" | "android" | "ios" | "other";
 
 const platformNames: Record<Platform, string> = {
   windows: "Windows",
   mac: "macOS",
   android: "Android",
+  ios: "iOS",
   other: "Windows",
 };
 
@@ -26,7 +26,11 @@ const heroMorphTexts = ["Your way.", "Without limits."];
 export function HeroSection({ detectedOS }: { detectedOS: Platform }) {
   const currentPlatformName = platformNames[detectedOS] || "Windows";
   const { isDark } = useTheme();
-  const [fiberColors, setFiberColors] = useState({ glow: "#7c3aed", line: "#4c1d95", secondary: "#a78bfa" });
+  const [fiberColors, setFiberColors] = useState({
+    glow: "#7c3aed",
+    line: "#4c1d95",
+    secondary: "#a78bfa",
+  });
 
   useEffect(() => {
     const styles = getComputedStyle(document.documentElement);
@@ -38,11 +42,14 @@ export function HeroSection({ detectedOS }: { detectedOS: Platform }) {
   }, []);
 
   return (
-    <Section variant="primary" padding="none" className="overflow-hidden border-b border-[var(--border-subtle)]" id="top">
+    <Section
+      variant="primary"
+      padding="none"
+      className="overflow-hidden border-b border-[var(--border-subtle)]"
+      id="top"
+    >
       <Container variant="wide">
-        <div
-          className="hero"
-        >
+        <div className="hero">
           <div className="hero-fibers" aria-hidden="true">
             <GhostFibers
               glowColor={fiberColors.glow}
@@ -83,6 +90,7 @@ export function HeroSection({ detectedOS }: { detectedOS: Platform }) {
               dpr={1.25}
             />
           </div>
+
           {/* Left Hero Copy */}
           <div className="hero-copy">
             <div className="hero-eyebrow">
@@ -91,7 +99,9 @@ export function HeroSection({ detectedOS }: { detectedOS: Platform }) {
             </div>
 
             <h1 className="hero-heading">
-              <TextAnimate animation="blurInUp" by="word" once>Your music.</TextAnimate>
+              <TextAnimate animation="blurInUp" by="word" once>
+                Your music.
+              </TextAnimate>
               <MorphingText
                 texts={heroMorphTexts}
                 className="hero-morphing-text"
@@ -134,7 +144,7 @@ export function HeroSection({ detectedOS }: { detectedOS: Platform }) {
             </div>
 
             {/* Perks / Platforms */}
-            <div className="hero-perks">
+            <div className="hero-perks !gap-x-4 !gap-y-3 xl:!flex-nowrap">
               <span>
                 <PlatformIcon platform="windows" size={18} />
                 <span>Windows</span>
@@ -151,13 +161,18 @@ export function HeroSection({ detectedOS }: { detectedOS: Platform }) {
               </span>
               <i aria-hidden="true" />
               <span>
+                <PlatformIcon platform="ios" size={17} />
+                <span>iOS</span>
+              </span>
+              <i aria-hidden="true" />
+              <span>
                 <Code2 className="size-4" />
-                <span>Free &amp; Open Source</span>
+                <span>Open Source</span>
               </span>
               <i aria-hidden="true" />
               <span>
                 <Ban className="size-4" />
-                <span>No Ads Ever</span>
+                <span>No Ads</span>
               </span>
             </div>
           </div>

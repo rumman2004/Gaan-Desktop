@@ -1,5 +1,3 @@
-import React from "react";
-import { ArrowDownToLine, Github, Heart, MessageSquare } from "@/components/ui/animated-icons";
 import { Container } from "./Container";
 import { SocialLinks } from "./SocialLinks";
 import { BackToTop } from "./BackToTop";
@@ -75,28 +73,28 @@ export function Footer() {
           <a className="site-footer-domain" href="https://gaan.website/">gaan.website</a>
           <div className="site-footer-legal">
             <a
-              href="https://github.com/rumman2004/Gaan-Desktop/blob/main/LICENSE"
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-[var(--text-primary)] transition-colors"
-            >
-              GPL-3.0 License
-            </a>
-            <a
-              href="https://github.com/rumman2004/Gaan-Desktop/releases"
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-[var(--text-primary)] transition-colors"
-            >
-              Releases
-            </a>
-            <a
               href="https://github.com/rumman2004/Gaan-Desktop"
               target="_blank"
               rel="noreferrer"
               className="hover:text-[var(--text-primary)] transition-colors"
             >
-              Source Code
+              Gaan Desktop (Mac &amp; PC)
+            </a>
+            <a
+              href="https://github.com/rumman2004/Gaan-Rebuild"
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-[var(--text-primary)] transition-colors"
+            >
+              Gaan Mobile (Android &amp; iOS)
+            </a>
+            <a
+              href="https://github.com/rumman2004/Gaan"
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-[var(--text-primary)] transition-colors"
+            >
+              Gaan (Native Android)
             </a>
           </div>
         </div>

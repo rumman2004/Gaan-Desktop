@@ -2,24 +2,27 @@ import { useEffect, useRef, useState } from "react";
 
 interface DownloadTotals {
   total: number;
-  android: number;
+  kotlin: number;
   desktop: number;
+  mobile: number;
 }
 
-const EMPTY_TOTALS: DownloadTotals = { total: 0, android: 0, desktop: 0 };
+const EMPTY_TOTALS: DownloadTotals = { total: 0, kotlin: 0, desktop: 0, mobile: 0 };
 const REFRESH_INTERVAL_MS = 5 * 60 * 1000;
 
 function sumAssetDownloads(
   releases: Array<{ assets?: Array<{ name?: string; download_count?: number }> }>,
-  platform: "android" | "desktop"
+  edition: "kotlin" | "desktop" | "mobile"
 ): number {
   return releases.reduce((releaseTotal, release) => {
     const assetTotal = (release.assets ?? []).reduce((total, asset) => {
       const name = (asset.name ?? "").toLowerCase();
       const isAppPackage =
-        platform === "android"
+        edition === "kotlin"
           ? name.endsWith(".apk") || name.endsWith(".zip")
-          : name.endsWith(".exe") || name.endsWith(".dmg") || name.endsWith(".zip");
+          : edition === "mobile"
+            ? name.endsWith(".apk") || name.endsWith(".ipa")
+            : name.endsWith(".exe") || name.endsWith(".dmg") || name.endsWith(".zip");
 
       return total + (isAppPackage ? Math.max(0, asset.download_count ?? 0) : 0);
     }, 0);
@@ -69,31 +72,45 @@ export function DownloadCounter() {
 
     const loadDownloadTotals = async () => {
       try {
-        const [androidResponse, desktopResponse] = await Promise.all([
+        const headers = { Accept: "application/vnd.github+json" };
+        const [kotlinRes, desktopRes, mobileRes] = await Promise.allSettled([
           fetch("https://api.github.com/repos/rumman2004/Gaan/releases?per_page=100", {
-            headers: { Accept: "application/vnd.github+json" },
+            headers,
             cache: "no-store",
           }),
           fetch("https://api.github.com/repos/rumman2004/Gaan-Desktop/releases?per_page=100", {
-            headers: { Accept: "application/vnd.github+json" },
+            headers,
+            cache: "no-store",
+          }),
+          fetch("https://api.github.com/repos/rumman2004/Gaan-Rebuild/releases?per_page=100", {
+            headers,
             cache: "no-store",
           }),
         ]);
 
-        if (!androidResponse.ok || !desktopResponse.ok) {
+        const kotlinList =
+          kotlinRes.status === "fulfilled" && kotlinRes.value.ok
+            ? await kotlinRes.value.json()
+            : null;
+        const desktopList =
+          desktopRes.status === "fulfilled" && desktopRes.value.ok
+            ? await desktopRes.value.json()
+            : null;
+        const mobileList =
+          mobileRes.status === "fulfilled" && mobileRes.value.ok
+            ? await mobileRes.value.json()
+            : null;
+
+        if (!kotlinList && !desktopList && !mobileList) {
           throw new Error("GitHub release statistics are temporarily unavailable.");
         }
 
-        const [androidReleases, desktopReleases] = await Promise.all([
-          androidResponse.json(),
-          desktopResponse.json(),
-        ]);
-
-        const android = sumAssetDownloads(androidReleases, "android");
-        const desktop = sumAssetDownloads(desktopReleases, "desktop");
+        const kotlin = kotlinList ? sumAssetDownloads(kotlinList, "kotlin") : 0;
+        const desktop = desktopList ? sumAssetDownloads(desktopList, "desktop") : 0;
+        const mobile = mobileList ? sumAssetDownloads(mobileList, "mobile") : 0;
 
         if (!cancelled) {
-          setTotals({ android, desktop, total: android + desktop });
+          setTotals({ kotlin, desktop, mobile, total: kotlin + desktop + mobile });
           setLoaded(true);
           setHasError(false);
         }
@@ -128,18 +145,40 @@ export function DownloadCounter() {
             aria-live="polite"
             aria-label={loaded ? `${totals.total.toLocaleString("en-IN")} total downloads` : "Loading download count"}
           >
-            {loaded && !hasError ? <AnimatedNumber value={totals.total} /> : hasError ? <span className="text-base font-medium">Unavailable</span> : <span className="inline-block h-12 w-28 animate-pulse rounded-lg bg-[var(--bg-secondary)] align-middle" />}
+            {loaded && !hasError ? (
+              <AnimatedNumber value={totals.total} />
+            ) : hasError ? (
+              <span className="text-base font-medium">Unavailable</span>
+            ) : (
+              <span className="inline-block h-12 w-28 animate-pulse rounded-lg bg-[var(--bg-secondary)] align-middle" />
+            )}
             <span className="ml-2 text-xl font-semibold text-[var(--text-secondary)] sm:text-2xl">+</span>
           </div>
           <p className="mt-2 text-sm text-[var(--text-secondary)]">
-            Downloads across Android, Windows and macOS
+            Downloads across Windows, macOS, Android &amp; iOS
           </p>
           <div className="mt-5 flex flex-wrap items-center justify-center gap-x-7 gap-y-2 text-xs text-[var(--text-muted)]">
-            <span><strong className="font-semibold text-[var(--text-primary)]">{loaded && !hasError ? <AnimatedNumber value={totals.android} /> : "—"}</strong> Android</span>
-            <span><strong className="font-semibold text-[var(--text-primary)]">{loaded && !hasError ? <AnimatedNumber value={totals.desktop} /> : "—"}</strong> Desktop</span>
+            <span>
+              <strong className="font-semibold text-[var(--text-primary)]">
+                {loaded && !hasError ? <AnimatedNumber value={totals.desktop} /> : "—"}
+              </strong>{" "}
+              Desktop &amp; Mac
+            </span>
+            <span>
+              <strong className="font-semibold text-[var(--text-primary)]">
+                {loaded && !hasError ? <AnimatedNumber value={totals.mobile} /> : "—"}
+              </strong>{" "}
+              Android &amp; iOS (Cross-Platform)
+            </span>
+            <span>
+              <strong className="font-semibold text-[var(--text-primary)]">
+                {loaded && !hasError ? <AnimatedNumber value={totals.kotlin} /> : "—"}
+              </strong>{" "}
+              Native Android (Kotlin)
+            </span>
           </div>
           <p className="mt-4 text-[10px] text-[var(--text-muted)]">
-            GitHub-reported release downloads · refreshes every 5 minutes
+            GitHub-reported release asset downloads across all 3 repositories · refreshes every 5 minutes
           </p>
         </div>
       </div>

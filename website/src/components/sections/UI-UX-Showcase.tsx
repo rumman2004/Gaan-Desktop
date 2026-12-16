@@ -2,14 +2,20 @@ import { Section } from "../shared/Section";
 import { Container } from "../shared/Container";
 import { ScreenshotGallery } from "../features/ScreenshotGallery";
 import { Layers, MonitorSmartphone, Sparkles } from "@/components/ui/animated-icons";
+import { type ShowcaseEdition } from "../../data/screenshots";
 
 const FEATURES = [
-  { icon: Layers, title: "Clean interface", text: "Minimal, focused and easy to use." },
-  { icon: MonitorSmartphone, title: "Multi-platform", text: "A consistent experience across devices." },
-  { icon: Sparkles, title: "Thoughtful details", text: "Polished UI with a focus on real listening needs." },
+  { icon: Layers, title: "Three Editions", text: "Desktop & Mac (Electron + React), Android & iOS (React Native + Expo), and Native Android (Kotlin)." },
+  { icon: MonitorSmartphone, title: "Multi-platform", text: "Consistent playback across Windows, macOS, Android & iOS." },
+  { icon: Sparkles, title: "Thoughtful details", text: "Polished UI with synced lyrics, widgets, and real listening tools." },
 ];
 
-export function UIUXShowcase() {
+export interface UIUXShowcaseProps {
+  edition?: ShowcaseEdition;
+  onEditionChange?: (edition: ShowcaseEdition) => void;
+}
+
+export function UIUXShowcase({ edition, onEditionChange }: UIUXShowcaseProps) {
   return (
     <Section id="showcase" className="overflow-x-clip border-t border-[var(--border-subtle)] py-12 sm:py-20 lg:py-28">
       <Container variant="wide">
@@ -23,7 +29,7 @@ export function UIUXShowcase() {
               A closer look at Gaan.
             </h2>
             <p className="mt-5 max-w-md text-base leading-relaxed text-[var(--text-secondary)] sm:text-lg">
-              Explore the interface, experience the design, and see how every feature comes together — on desktop and mobile.
+              Switch between Desktop &amp; Mac (Electron + React), Android &amp; iOS (React Native + Expo), and Native Android (Kotlin) to explore every view across desktop and mobile.
             </p>
           </div>
 
@@ -40,7 +46,7 @@ export function UIUXShowcase() {
           </ul>
         </header>
 
-        <ScreenshotGallery />
+        <ScreenshotGallery edition={edition} onEditionChange={onEditionChange} />
       </Container>
     </Section>
   );
