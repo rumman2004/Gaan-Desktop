@@ -6,6 +6,7 @@
  */
 import { useEffect, useState, type CSSProperties } from "react";
 import { isoDay, streakNow } from "../lib/replayFormat";
+import { useSyncRevision } from "../lib/syncRestore";
 import { usePlayer } from "../stores/player";
 import { useUI } from "../stores/ui";
 
@@ -56,9 +57,10 @@ export function FireMark({ lit }: { lit: boolean }) {
   );
 }
 
-/** Your streak now, read again when music starts or stops, when the window comes back, and when the day turns. */
+/** Your streak now, read again when music starts or stops, on cloud/local stats sync, when the window comes back, and when the day turns. */
 function useStreak(): { current: number; best: number } | null {
   const listeningNow = usePlayer((s) => s.playing && !s.queue[s.index]?.episode);
+  const statsRevision = useSyncRevision((s) => s.statsRevision);
   const [days, setDays] = useState<{ date: string; ms: number }[] | null>(null);
   const [tick, setTick] = useState(0);
   useEffect(() => {
@@ -74,7 +76,7 @@ function useStreak(): { current: number; best: number } | null {
     return () => {
       alive = false;
     };
-  }, [listeningNow, tick]);
+  }, [listeningNow, tick, statsRevision]);
   useEffect(() => {
     const again = (): void => setTick((n) => n + 1);
     window.addEventListener("focus", again);

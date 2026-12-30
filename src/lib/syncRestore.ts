@@ -3,14 +3,18 @@
  * files to disk from the main process, but the renderer's zustand stores
  * hydrated once at boot — without this bridge the UI keeps showing empty
  * state over restored data (and a later write would clobber the restore).
- * On "sync:restored" we rehydrate the matching stores in place.
+ * On "sync:restored" we rehydrate the matching stores in place and bump the
+ * reactive revision counters so Streak, Replay, and Home update live.
  */
 import { useLibrary } from "../stores/library";
 import { useSettings } from "../stores/settings";
 import { useRecents } from "../stores/recents";
 import { useListening } from "../stores/listening";
+import { useSyncRevision } from "../stores/syncRevision";
 import { invalidateStatsCache } from "./recs/profile";
 import { hasBridge } from "./bridge";
+
+export { useSyncRevision };
 
 const STORE_PERSIST: Record<string, { rehydrate: () => void | Promise<void> }> = {
   library: useLibrary.persist,
@@ -25,10 +29,16 @@ function apply(stores: string[], seq: number): void {
   if (seq <= appliedSeq) return;
   appliedSeq = seq;
   // listening-history is a main-process store (no renderer hydration); the
-  // Replay summary read from it just needs its cache dropped.
-  if (stores.includes("listening-history")) invalidateStatsCache();
+  // Replay/Streak views read from it just need their cache dropped and revision bumped.
+  if (stores.includes("listening-history")) {
+    invalidateStatsCache();
+    useSyncRevision.getState().bumpStats();
+  }
   for (const name of stores) {
     void STORE_PERSIST[name]?.rehydrate();
+  }
+  if (stores.includes("library")) {
+    useSyncRevision.getState().bumpLibrary();
   }
 }
 
@@ -36,6 +46,10 @@ function apply(stores: string[], seq: number): void {
 export function watchSyncRestores(): () => void {
   if (!hasBridge()) return () => undefined;
   const off = window.GAAN!.onSyncRestored((info) => apply(info.stores ?? [], info.seq ?? 0));
+  const offStats = window.GAAN!.onStatsUpdated?.(() => {
+    invalidateStatsCache();
+    useSyncRevision.getState().bumpStats();
+  });
   // Boot race: the session-restore sync at startup can finish just before
   // or after this mounts — re-check the status shortly after boot.
   const t = setTimeout(() => {
@@ -49,6 +63,7 @@ export function watchSyncRestores(): () => void {
   }, 4000);
   return () => {
     off();
+    offStats?.();
     clearTimeout(t);
   };
 }

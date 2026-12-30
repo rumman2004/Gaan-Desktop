@@ -27,23 +27,35 @@ import * as stats from "./stats";
 import { SYNCED_STORES } from "../src/lib/config";
 import { stripRemovedAiSettingsFromEnvelope } from "../src/lib/settingsPrivacy";
 import { DEVICE_SETTINGS_FIELDS, mergeArtistMeta, mergeLibrary, mergeListening, mergeListeningHistory, mergeRecentSearches, mergeSettings, mergeSyncMeta, stripDeviceSettings } from "./sync-merge";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 
 type SbClient = SupabaseClient<any, "public", any>;
 
-const PUSH_DEBOUNCE_MS = 2_000;
+const PUSH_DEBOUNCE_MS = 1_000;
+export const STATS_BACKGROUND_DEBOUNCE_MS = 30_000;
 const RETRY_MS = 30_000;
-const LIVE_SYNC_POLL_MS = 15_000;
-const FOCUS_SYNC_MIN_GAP_MS = 4_000;
+const LIVE_SYNC_POLL_MS = 30_000;
+const FOCUS_SYNC_MIN_GAP_MS = 2_500;
+const REALTIME_DEBOUNCE_MS = 250;
 
 let clientRef: (() => SbClient | null) | null = null;
+let tokenRef: (() => string | null) | null = null;
 let notifyRestored: ((stores: string[], seq: number) => void) | null = null;
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
+const timerDeadlines = new Map<string, number>();
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let lastSyncAt: number | null = null;
 let lastError: string | null = null;
 let syncing = false;
 let liveSyncTimer: ReturnType<typeof setInterval> | null = null;
+let liveSyncActive = true;
+let dbChannel: RealtimeChannel | null = null;
+let pingChannel: RealtimeChannel | null = null;
+let pingSubscribed = false;
+let realtimeUserId: string | null = null;
+let realtimeDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+let realtimeRetryTimer: ReturnType<typeof setTimeout> | null = null;
+let realtimeRetryMs = 1_000;
 let lastRemoteCheckAt = 0;
 let checkingRemote = false;
 let restoreSeq = 0;
@@ -62,8 +74,9 @@ interface SyncMeta {
 /** In-memory mirror of sync-meta — updated on every local write. */
 let meta: SyncMeta = { stores: {} };
 
-export function bindClient(get: () => SbClient | null): void {
+export function bindClient(get: () => SbClient | null, getToken?: () => string | null): void {
   clientRef = get;
+  if (getToken) tokenRef = getToken;
 }
 
 export function bindRestoredNotifier(fn: (stores: string[], seq: number) => void): void {
@@ -123,8 +136,10 @@ function saveMeta(): void {
 export function resetSyncState(userId?: string): void {
   for (const timer of timers.values()) clearTimeout(timer);
   timers.clear();
+  timerDeadlines.clear();
   if (retryTimer) clearTimeout(retryTimer);
   retryTimer = null;
+  void stopRealtimeSync();
   meta = { stores: {}, lastUserId: userId };
   lastSyncAt = null;
   lastError = null;
@@ -186,25 +201,34 @@ export function syncStatus(): {
   };
 }
 
-/** Called by main.ts on every renderer store write. */
-export function noteLocalWrite(name: string): void {
+/** Called by main.ts on every renderer or main-process store write. */
+export function noteLocalWrite(name: string, delayMs?: number): void {
   if (!isSyncedStore(name)) return;
   if (sessionInfo().mode !== "account") return;
   const m = storeMeta(name);
   meta.stores[name] = { ...m, changedAt: Date.now() };
   if (m.changedAt <= m.syncedAt) saveMeta(); // clean → dirty: the edge the next boot must see
-  schedulePush(name);
+  schedulePush(name, delayMs);
 }
 
 function schedulePush(name: string, delayMs = PUSH_DEBOUNCE_MS): void {
+  const effectiveDelay = Math.max(0, delayMs);
+  const targetAt = Date.now() + effectiveDelay;
   const prev = timers.get(name);
+  const prevAt = timerDeadlines.get(name) ?? Infinity;
+  // Keep an already-armed background deadline when periodic writes repeat
+  // (so a 30s stats cadence fires on time instead of starving until pause),
+  // while urgent/short writes pull the deadline in and normal edits debounce.
+  if (prev && effectiveDelay > PUSH_DEBOUNCE_MS && prevAt <= targetAt) return;
   if (prev) clearTimeout(prev);
+  timerDeadlines.set(name, targetAt);
   timers.set(
     name,
     setTimeout(() => {
       timers.delete(name);
+      timerDeadlines.delete(name);
       void serializeData(() => pushStore(name)).catch((err) => onSyncFailure(err, name));
-    }, delayMs)
+    }, effectiveDelay)
   );
 }
 
@@ -413,17 +437,28 @@ async function pushStore(name: string, sb?: SbClient, userId?: string): Promise<
   const data = persist.readData(name);
   if (data == null) return;
   const updatedAt = new Date().toISOString();
-  const { error } = await sbc.from("user_data").upsert(
+  const query = sbc.from("user_data").upsert(
     { user_id: uid, store_name: name, payload: stripForUpload(name, data), updated_at: updatedAt },
     { onConflict: "user_id,store_name" }
-  );
-  if (error) throw new Error(error.message);
-  const m = storeMeta(name);
+  ) as unknown as {
+    select?: (cols: string) => { maybeSingle?: () => Promise<{ data?: { updated_at?: string } | null; error: { message: string } | null }> };
+  };
+  const res = typeof query?.select === "function"
+    ? await (async () => {
+        const sel = query.select!("updated_at");
+        return typeof sel?.maybeSingle === "function" ? sel.maybeSingle() : (sel as unknown as Promise<{ data?: { updated_at?: string } | null; error: { message: string } | null }>);
+      })()
+    : await (query as unknown as Promise<{ error: { message: string } | null }>);
+  if (res.error) throw new Error(res.error.message);
+  const returnedRow = (res as { data?: { updated_at?: unknown } | null }).data;
+  const returnedAt = returnedRow?.updated_at ? Date.parse(String(returnedRow.updated_at)) : NaN;
+  const remoteUpdatedAt = Number.isFinite(returnedAt) ? returnedAt : Date.parse(updatedAt);
   const now = Date.now();
-  meta.stores[name] = { syncedAt: now, changedAt: now, remoteUpdatedAt: Date.parse(updatedAt) };
+  meta.stores[name] = { syncedAt: now, changedAt: now, remoteUpdatedAt };
   saveMeta();
   lastSyncAt = Date.now();
   lastError = null;
+  emitSyncPing(name, uid);
 }
 
 /**
@@ -485,6 +520,11 @@ export async function syncNowExclusive(): Promise<{ pushed: string[]; pulled: st
     const pulled: string[] = [];
     const merged: string[] = [];
     for (const name of SYNCED_STORES) {
+      const pendingTimer = timers.get(name);
+      if (pendingTimer) {
+        clearTimeout(pendingTimer);
+        timers.delete(name);
+      }
       // Replay holds its last few seconds of listening in memory. Write them
       // out before reading the store, so the merge below includes them — the
       // reload that follows a write would otherwise drop them.
@@ -630,6 +670,7 @@ export async function flushPending(): Promise<void> {
   }
   for (const [, t] of timers) clearTimeout(t);
   timers.clear();
+  timerDeadlines.clear();
   try {
     if (sessionInfo().userId) await syncNow();
   } catch (err) {
@@ -679,10 +720,148 @@ export function triggerFocusSync(): void {
   void syncIfRemoteNewer();
 }
 
+function scheduleRealtimeSync(): void {
+  if (realtimeDebounceTimer) clearTimeout(realtimeDebounceTimer);
+  realtimeDebounceTimer = setTimeout(() => {
+    realtimeDebounceTimer = null;
+    if (sessionInfo().mode === "account") void syncIfRemoteNewer();
+  }, REALTIME_DEBOUNCE_MS);
+}
+
+function emitSyncPing(storeName: string, userId: string): void {
+  if (!pingChannel || !pingSubscribed || realtimeUserId !== userId) return;
+  try {
+    void pingChannel
+      .send({ type: "broadcast", event: "sync_ping", payload: { store: storeName, at: Date.now() } })
+      .catch(() => undefined);
+  } catch {
+    /* ignore transient broadcast failures */
+  }
+}
+
+function isEchoWrite(payload: unknown): boolean {
+  const row = (payload as { new?: { store_name?: unknown; updated_at?: unknown } } | null)?.new;
+  if (!row || typeof row !== "object") return false;
+  const name = typeof row.store_name === "string" ? row.store_name : "";
+  if (!isSyncedStore(name)) return false;
+  const remoteAt = Date.parse(String(row.updated_at ?? ""));
+  if (!Number.isFinite(remoteAt)) return false;
+  const m = mergeSyncMeta(loadMeta(), meta).stores[name];
+  return m != null && m.remoteUpdatedAt === remoteAt && m.changedAt <= m.syncedAt;
+}
+
+function scheduleRealtimeReconnect(): void {
+  if (realtimeRetryTimer || !liveSyncActive || sessionInfo().mode !== "account" || !authenticatedUserId()) return;
+  const jitter = Math.round(Math.random() * 400);
+  const delay = realtimeRetryMs + jitter;
+  realtimeRetryMs = Math.min(realtimeRetryMs * 2, 30_000);
+  realtimeRetryTimer = setTimeout(() => {
+    realtimeRetryTimer = null;
+    void startRealtimeSync();
+  }, delay);
+}
+
+export async function startRealtimeSync(): Promise<void> {
+  const sbc = clientRef?.();
+  const userId = authenticatedUserId();
+  if (!sbc || !userId || sessionInfo().mode !== "account" || typeof sbc.channel !== "function") return;
+  if (realtimeUserId === userId && dbChannel && pingChannel) return;
+
+  await stopRealtimeSync();
+  realtimeUserId = userId;
+  const token = tokenRef?.() ?? null;
+  try {
+    await sbc.realtime?.setAuth?.(token);
+  } catch {
+    /* best effort */
+  }
+
+  const nextDb = sbc.channel(`user-data:${userId}`);
+  nextDb.on(
+    "postgres_changes",
+    { event: "*", schema: "public", table: "user_data", filter: `user_id=eq.${userId}` },
+    (payload) => {
+      if (isEchoWrite(payload)) return;
+      scheduleRealtimeSync();
+    }
+  );
+  dbChannel = nextDb;
+  nextDb.subscribe((status) => {
+    if (dbChannel !== nextDb) return;
+    if (status === "SUBSCRIBED") {
+      realtimeRetryMs = 1_000;
+      void syncIfRemoteNewer();
+    } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+      scheduleRealtimeReconnect();
+    }
+  });
+
+  const nextPing = sbc.channel(`gaan-sync:${userId}`, {
+    config: { private: true, broadcast: { self: false } },
+  });
+  nextPing.on("broadcast", { event: "sync_ping" }, () => {
+    scheduleRealtimeSync();
+  });
+  pingChannel = nextPing;
+  pingSubscribed = false;
+  nextPing.subscribe((status) => {
+    if (pingChannel !== nextPing) return;
+    if (status === "SUBSCRIBED") {
+      pingSubscribed = true;
+      realtimeRetryMs = 1_000;
+    } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+      pingSubscribed = false;
+      scheduleRealtimeReconnect();
+    }
+  });
+}
+
+export async function stopRealtimeSync(): Promise<void> {
+  if (realtimeDebounceTimer) {
+    clearTimeout(realtimeDebounceTimer);
+    realtimeDebounceTimer = null;
+  }
+  if (realtimeRetryTimer) {
+    clearTimeout(realtimeRetryTimer);
+    realtimeRetryTimer = null;
+  }
+  const sbc = clientRef?.();
+  const prevDb = dbChannel;
+  const prevPing = pingChannel;
+  dbChannel = null;
+  pingChannel = null;
+  pingSubscribed = false;
+  realtimeUserId = null;
+  if (sbc && typeof sbc.removeChannel === "function") {
+    if (prevDb) await sbc.removeChannel(prevDb).catch(() => undefined);
+    if (prevPing) await sbc.removeChannel(prevPing).catch(() => undefined);
+  }
+}
+
+export async function refreshRealtimeAuth(accessToken?: string | null): Promise<void> {
+  const sbc = clientRef?.();
+  if (!sbc) return;
+  try {
+    await sbc.realtime?.setAuth?.(accessToken ?? tokenRef?.() ?? null);
+  } catch {
+    /* ignore */
+  }
+  if (sessionInfo().mode === "account" && authenticatedUserId() && !dbChannel) {
+    await startRealtimeSync();
+  }
+}
+
+export async function reconnectRealtimeSync(): Promise<void> {
+  if (sessionInfo().mode !== "account" || !authenticatedUserId()) return;
+  await stopRealtimeSync();
+  realtimeRetryMs = 1_000;
+  await startRealtimeSync();
+}
+
 export function startLiveSync(): void {
-  if (liveSyncTimer) return;
+  if (liveSyncTimer || !liveSyncActive || typeof setInterval !== "function") return;
   liveSyncTimer = setInterval(() => {
-    if (sessionInfo().mode === "account") {
+    if (liveSyncActive && sessionInfo().mode === "account") {
       void syncIfRemoteNewer();
     }
   }, LIVE_SYNC_POLL_MS);
@@ -693,4 +872,16 @@ export function stopLiveSync(): void {
   if (!liveSyncTimer) return;
   clearInterval(liveSyncTimer);
   liveSyncTimer = null;
+}
+
+export function setLiveSyncActive(active: boolean): void {
+  liveSyncActive = active;
+  if (!active) {
+    stopLiveSync();
+    return;
+  }
+  if (sessionInfo().mode === "account") {
+    startLiveSync();
+    void startRealtimeSync();
+  }
 }

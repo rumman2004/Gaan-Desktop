@@ -31,11 +31,13 @@ Desktop and mobile use **one** Supabase project and no additional server:
   `playback_topic_ok` and `room_topic_ok` are Realtime authorization
   predicates, not client data APIs. Direct playback-table access is denied by
   RLS.
-- **Realtime:** Playback uses the private Broadcast topic
-  `playback:<userId>:<transportEpoch>` with `state` and `command` events.
-  Rooms use the private `room:<roomId>` topic. Realtime policies authorize
-  these topics through the corresponding `*_topic_ok` function; clients do not
-  publish playback state directly to tables.
+- **Realtime:** Cloud sync subscribes to Postgres Changes on `public.user_data`
+  (`filter: user_id=eq.<userId>`, added to `supabase_realtime` via migration
+  `0012-user-data-realtime.sql`) and uses the private Broadcast topic
+  `gaan-sync:<userId>` (`sync_ping` events, gated by `"user sync receives own ping"`
+  and `"user sync sends own ping"` on `realtime.messages`). Rooms use the
+  private `room:<roomId>` topic authorized through `room_topic_ok`.
+  Playback sync objects were removed in migration `0011-remove-playback-sync.sql`.
 - **Cron:** Migration 0007 defines `gaan-playback-presence` every five seconds
   (`public.playback_cleanup()`) and `gaan-playback-retention` daily at 03:00
   (`public.playback_retention_cleanup()`). These jobs require `pg_cron`.

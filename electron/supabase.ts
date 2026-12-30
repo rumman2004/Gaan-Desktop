@@ -106,6 +106,25 @@ export function getClient(): SupabaseClient | null {
   return client;
 }
 
+export function getAccessToken(): string | null {
+  return currentSession?.access_token ?? null;
+}
+
+const tokenListeners = new Set<(event: string, session: Session | null) => void>();
+export function onAuthTokenEvent(cb: (event: string, session: Session | null) => void): () => void {
+  tokenListeners.add(cb);
+  return () => tokenListeners.delete(cb);
+}
+function notifyTokenEvent(event: string, session: Session | null): void {
+  for (const cb of tokenListeners) {
+    try {
+      cb(event, session);
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
 export async function verifyBackendConfig(): Promise<void> {
   await verifySupabaseProject();
 }
@@ -124,9 +143,18 @@ function supabase(): SupabaseClient {
       persistSession: false, // we persist ourselves, sealed
     },
   });
-  client.auth.onAuthStateChange((_event, session) => {
+  client.auth.onAuthStateChange((event, session) => {
     currentSession = session;
     void persistSession(session);
+    const token = session?.access_token;
+    if (token) {
+      void Promise.resolve().then(() => {
+        void client?.realtime?.setAuth?.(token)?.catch?.(() => undefined);
+      });
+    }
+    if (event === "TOKEN_REFRESHED" || event === "SIGNED_IN" || event === "SIGNED_OUT") {
+      void Promise.resolve().then(() => notifyTokenEvent(event, session));
+    }
   });
   return client;
 }
@@ -150,6 +178,9 @@ export async function initAuth(): Promise<void> {
       return;
     }
     currentSession = data.session;
+    if (data.session?.access_token) {
+      void supabase().realtime?.setAuth?.(data.session.access_token)?.catch?.(() => undefined);
+    }
   } catch (err) {
     console.warn("[GAAN] unreadable stored session:", err);
   }

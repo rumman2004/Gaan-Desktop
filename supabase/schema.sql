@@ -27,6 +27,11 @@ create table if not exists public.user_data (
 
 alter table public.profiles enable row level security;
 alter table public.user_data enable row level security;
+alter table public.user_data replica identity default;
+
+-- Note: migration 0012 adds public.user_data to the supabase_realtime publication
+-- and creates private Realtime broadcast policies on realtime.messages for
+-- topic 'gaan-sync:<auth.uid()>'.
 
 create policy "username lookup is public"
   on public.profiles for select using (true);

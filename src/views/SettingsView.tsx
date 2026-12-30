@@ -75,6 +75,9 @@ import { useLibrary } from "../stores/library";
 import { shownName, useSession } from "../lib/session";
 import { displayNameProblem, normalizeDisplayName } from "../lib/account-validators";
 import { askToDisconnectSpotify, connectSpotify, useSpotify } from "../lib/spotify";
+import { useDiscord } from "../lib/discord";
+import { usePlayer } from "../stores/player";
+import type { DiscordImageOption } from "../types";
 import { useUpdates } from "../lib/updates";
 import { SpotifyIcon } from "../components/SpotifyIcon";
 import { MATCH_LANGUAGES, type MatchLanguage } from "../../electron/track-match";
@@ -640,6 +643,7 @@ function AccountPane() {
         </Group>
       )}
       <ConnectedServices />
+      <DiscordRichPresenceGroup />
       {signedIn && (
         <Group title="Session">
           <Row
@@ -864,6 +868,214 @@ function ConnectedServices() {
               useSettings.getState().setMatchLanguage(l)
             )
           )
+        }
+      />
+    </Group>
+  );
+}
+
+const DISCORD_IMAGE_ORDER: readonly DiscordImageOption[] = ["song_art", "gaan_logo", "custom_url", "none"];
+const DISCORD_IMAGE_LABEL: Record<DiscordImageOption, string> = {
+  song_art: "Album artwork",
+  gaan_logo: "Gaan logo",
+  custom_url: "Custom URL",
+  none: "None",
+};
+
+const GAAN_PREVIEW_ICON = "https://raw.githubusercontent.com/rumman2004/Gaan/main/assets/Gaan.png";
+
+/**
+ * Discord Rich Presence: shares what you're listening to on Discord via the local Discord desktop
+ * client automatically, or via an optional Discord Web sign-in (sealed locally, never uploaded).
+ */
+function DiscordRichPresenceGroup() {
+  const status = useDiscord((s) => s.status);
+  const connecting = useDiscord((s) => s.connecting);
+  const updateConfig = useDiscord((s) => s.updateConfig);
+  const connectAccount = useDiscord((s) => s.connectAccount);
+  const disconnectAccount = useDiscord((s) => s.disconnectAccount);
+  const refreshPresence = useDiscord((s) => s.refreshPresence);
+
+  const track = usePlayer((s) => (s.index >= 0 ? s.queue[s.index] : undefined));
+  const playing = usePlayer((s) => s.playing);
+  const cfg = status.config;
+
+  const statusNote = !cfg.enabled
+    ? "Off — GAAN won't update your Discord status"
+    : status.ipcConnected
+      ? status.displayName || status.username
+        ? `Connected via Discord app (${status.displayName ?? status.username})`
+        : "Connected via Discord desktop app"
+      : status.gatewayConnected
+        ? `Connected via Discord Web (${status.displayName ?? status.username ?? "signed in"})`
+        : status.lastError
+          ? status.lastError
+          : connecting
+            ? "Finish signing in in the Discord window"
+            : status.accountConnected
+              ? "Waiting for Discord connection…"
+              : "Open Discord desktop, or connect an account for Discord Web";
+
+  const previewTitle = track?.title || "Yellow";
+  const previewArtist = track?.artist || "Coldplay";
+  const previewLargeUrl =
+    cfg.largeImageType === "none"
+      ? ""
+      : cfg.largeImageType === "gaan_logo"
+        ? GAAN_PREVIEW_ICON
+        : cfg.largeImageType === "custom_url"
+          ? cfg.largeImageCustomUrl.trim() || GAAN_PREVIEW_ICON
+          : upgradeArtwork(track?.thumb) || GAAN_PREVIEW_ICON;
+  const previewSmallUrl =
+    cfg.smallImageType === "none"
+      ? ""
+      : cfg.smallImageType === "gaan_logo"
+        ? GAAN_PREVIEW_ICON
+        : cfg.smallImageType === "custom_url"
+          ? cfg.smallImageCustomUrl.trim() || GAAN_PREVIEW_ICON
+          : upgradeArtwork(track?.thumb) || GAAN_PREVIEW_ICON;
+
+  return (
+    <Group
+      title="Discord Rich Presence"
+      note="Works automatically when Discord desktop is open. Connecting a Discord account is only needed for Discord Web and stays sealed on this computer."
+    >
+      <Row
+        icon={Sparkles}
+        title="Discord Rich Presence"
+        note={statusNote}
+        toggle={{
+          checked: cfg.enabled,
+          onChange: (enabled) => void updateConfig({ enabled }),
+        }}
+      />
+      <Row
+        icon={UserRound}
+        title="Discord Web account"
+        badge={status.connected ? (status.ipcConnected ? "App" : "Web") : undefined}
+        note={
+          status.accountConnected
+            ? `Signed in${status.username ? ` as @${status.username}` : ""}`
+            : "Optional fallback when Discord desktop app isn't running"
+        }
+        control={
+          <>
+            <Button onClick={() => void refreshPresence()}>Refresh</Button>
+            {status.accountConnected ? (
+              <Button onClick={() => void disconnectAccount()}>Disconnect</Button>
+            ) : (
+              <Button kind="primary" onClick={() => void connectAccount()} disabled={connecting}>
+                {connecting ? "Connecting…" : "Connect"}
+              </Button>
+            )}
+          </>
+        }
+      />
+      <Row
+        icon={CirclePlay}
+        title="Show when paused"
+        note="Keep your Discord status visible while music is paused"
+        disabled={!cfg.enabled}
+        toggle={{
+          checked: cfg.showWhenPaused,
+          onChange: (showWhenPaused) => void updateConfig({ showWhenPaused }),
+        }}
+      />
+      <Row
+        icon={Image}
+        title="Large image"
+        note="Artwork shown in the main slot of your Discord card"
+        disabled={!cfg.enabled}
+        control={<Pick>{DISCORD_IMAGE_LABEL[cfg.largeImageType]}</Pick>}
+        onPointerDown={keepMenu}
+        onClick={
+          !cfg.enabled
+            ? undefined
+            : (row) =>
+                toggleMenuAt(
+                  row,
+                  choiceMenu(DISCORD_IMAGE_ORDER, DISCORD_IMAGE_LABEL, cfg.largeImageType, (largeImageType) =>
+                    void updateConfig({ largeImageType })
+                  )
+                )
+        }
+      >
+        {cfg.enabled && cfg.largeImageType === "custom_url" && (
+          <input
+            type="url"
+            placeholder="https://example.com/cover.png"
+            defaultValue={cfg.largeImageCustomUrl}
+            onBlur={(e) => void updateConfig({ largeImageCustomUrl: e.target.value.trim() })}
+            className="w-full max-w-sm rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-[12px] text-ink-hi placeholder:text-ink-dim/60 outline-none focus:border-white/25"
+          />
+        )}
+      </Row>
+      <Row
+        icon={Image}
+        title="Small badge"
+        note="Corner icon shown over the artwork"
+        disabled={!cfg.enabled}
+        control={<Pick>{DISCORD_IMAGE_LABEL[cfg.smallImageType]}</Pick>}
+        onPointerDown={keepMenu}
+        onClick={
+          !cfg.enabled
+            ? undefined
+            : (row) =>
+                toggleMenuAt(
+                  row,
+                  choiceMenu(DISCORD_IMAGE_ORDER, DISCORD_IMAGE_LABEL, cfg.smallImageType, (smallImageType) =>
+                    void updateConfig({ smallImageType })
+                  )
+                )
+        }
+      />
+      <Row
+        icon={ExternalLink}
+        title='Show "Go to Gaan" button'
+        note="Adds a link to gaan.website on your Discord card"
+        disabled={!cfg.enabled}
+        toggle={{
+          checked: cfg.button2Enabled,
+          onChange: (button2Enabled) => void updateConfig({ button2Enabled }),
+        }}
+        wide={
+          <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3">
+            <div className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-ink-dim">
+              Listening to Gaan · Preview
+            </div>
+            <div className="flex items-center gap-3">
+              <div className="relative h-14 w-14 shrink-0">
+                {previewLargeUrl ? (
+                  <img
+                    src={previewLargeUrl}
+                    alt=""
+                    className="h-14 w-14 rounded-lg object-cover bg-white/5"
+                  />
+                ) : (
+                  <div className="flex h-14 w-14 items-center justify-center rounded-lg bg-white/10 text-xs font-semibold text-ink-hi">
+                    G
+                  </div>
+                )}
+                {previewSmallUrl && (
+                  <img
+                    src={previewSmallUrl}
+                    alt=""
+                    className="absolute -bottom-1 -right-1 h-5 w-5 rounded-full border-2 border-[#16161a] bg-[#16161a] object-cover"
+                  />
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[13px] font-semibold text-ink-hi">{previewTitle}</div>
+                <div className="truncate text-[12px] text-ink-dim">
+                  {previewArtist}
+                  {track && !playing ? " (Paused)" : ""}
+                </div>
+                <div className="truncate text-[11px] text-ink-dim/80">
+                  {track?.album || "on Gaan"}
+                </div>
+              </div>
+            </div>
+          </div>
         }
       />
     </Group>

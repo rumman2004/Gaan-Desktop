@@ -252,6 +252,24 @@ const api = {
     ipcRenderer.on("sync:restored", listener as never);
     return () => ipcRenderer.removeListener("sync:restored", listener as never);
   },
+  onStatsUpdated: (cb: () => void): (() => void) => {
+    const listener = (): void => cb();
+    ipcRenderer.on("stats:updated", listener);
+    return () => ipcRenderer.removeListener("stats:updated", listener);
+  },
+
+  // Discord Rich Presence (Local IPC + optional Gateway account)
+  discordStatus: () => ipcRenderer.invoke("discord:status"),
+  discordUpdateConfig: (patch: Partial<import("../src/types").DiscordConfig>) =>
+    ipcRenderer.invoke("discord:updateConfig", patch),
+  discordConnect: () => ipcRenderer.invoke("discord:connect"),
+  discordDisconnect: () => ipcRenderer.invoke("discord:disconnect"),
+  discordRefresh: () => ipcRenderer.invoke("discord:refresh"),
+  onDiscordStatus: (cb: (status: import("../src/types").DiscordStatus) => void): (() => void) => {
+    const listener = (_e: unknown, s: import("../src/types").DiscordStatus): void => cb(s);
+    ipcRenderer.on("discord:status", listener as never);
+    return () => ipcRenderer.removeListener("discord:status", listener as never);
+  },
 
   // macOS application menu: commands flow menu → renderer, playback state
   // flows renderer → menu (checkmarks). No-ops on other platforms.

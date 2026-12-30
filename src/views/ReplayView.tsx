@@ -30,6 +30,7 @@ import {
   fmtHours,
   journalReplay,
   isoDay,
+  mergeWeeklyReplay,
   peakHour,
   periodRange,
   streaks,
@@ -38,6 +39,7 @@ import {
   type ReplayData,
   type ReplayPeriod,
 } from "../lib/replayFormat";
+import { useSyncRevision } from "../lib/syncRestore";
 import { peekArtistMeta, resolveArtistMeta } from "../stores/artistMeta";
 import { useJournal } from "../stores/journal";
 import { useLibrary } from "../stores/library";
@@ -184,11 +186,15 @@ export function ReplayView() {
   const [error, setError] = useState<string | null>(null);
   const [artistThumbs, setArtistThumbs] = useState<Record<string, string>>({});
   const [sharing, setSharing] = useState(false);
+  const statsRevision = useSyncRevision((s) => s.statsRevision);
+  const prevPeriodRef = useRef<ReplayPeriod>(period);
   const journal = useJournal((s) => s.entries);
   const playQueue = usePlayer((s) => s.playQueue);
   const { history, liked, playlists } = useLibrary();
 
   useEffect(() => {
+    const periodChanged = prevPeriodRef.current !== period;
+    prevPeriodRef.current = period;
     if (period === "week") {
       setLoading(false);
       setError(null);
@@ -196,14 +202,19 @@ export function ReplayView() {
     }
     let cancelled = false;
     const cached = summaryCache.get(period);
-    setStats(cached ?? null);
-    setLoading(!cached);
+    if (periodChanged) {
+      setStats(cached ?? null);
+      setLoading(!cached);
+    }
     setError(null);
     window.GAAN
       ?.statsSummary(period)
       .then((res) => {
-        summaryCache.set(period, res as ReplayData);
-        if (!cancelled) setStats(res as ReplayData);
+        const next = res as ReplayData;
+        summaryCache.set(period, next);
+        if (!cancelled) {
+          setStats((prev) => (prev && JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+        }
       })
       .catch((err: unknown) => {
         if (!cancelled) setError(err instanceof Error ? err.message : String(err));
@@ -214,19 +225,23 @@ export function ReplayView() {
     return () => {
       cancelled = true;
     };
-  }, [period, nonce]);
+  }, [period, nonce, statsRevision]);
 
-  // Every month on record, for the calendar to step through whichever period is open;
-  // read again when music starts or stops, so today shows the moment it counts.
-  const [allDays, setAllDays] = useState<ReplayData["days"] | null>(() => summaryCache.get("all")?.days ?? null);
+  // Every month on record, for the calendar and weekly cross-device merge;
+  // read again when music starts/stops or when stats sync updates.
+  const [allSummary, setAllSummary] = useState<ReplayData | null>(() => summaryCache.get("all") ?? null);
+  const allDays = allSummary?.days ?? null;
   const listeningNow = usePlayer((s) => s.playing && !s.queue[s.index]?.episode);
   useEffect(() => {
     let alive = true;
     window.GAAN
       ?.statsSummary("all")
       .then((res) => {
-        summaryCache.set("all", res as ReplayData);
-        if (alive) setAllDays((res as ReplayData).days);
+        const next = res as ReplayData;
+        summaryCache.set("all", next);
+        if (alive) {
+          setAllSummary((prev) => (prev && JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+        }
       })
       .catch(() => {
         /* no streak band without the record; the rest of Replay still shows */
@@ -234,10 +249,13 @@ export function ReplayView() {
     return () => {
       alive = false;
     };
-  }, [nonce, listeningNow]);
+  }, [nonce, listeningNow, statsRevision]);
 
-  // The week comes from the journal, so it's always current.
-  const data = useMemo(() => (period === "week" ? journalReplay(journal, Date.now()) : stats), [period, journal, stats]);
+  // "This week" merges local 7-day journal entries with synced listening-history.
+  const data = useMemo(
+    () => (period === "week" ? mergeWeeklyReplay(journalReplay(journal, Date.now()), allSummary, Date.now()) : stats),
+    [period, journal, allSummary, stats]
+  );
   const artists = useCreditedArtists(data?.artists);
 
   // Artist photos come from the (cloud-synced) identity cache; names it

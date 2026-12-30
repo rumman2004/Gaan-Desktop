@@ -348,3 +348,31 @@ export interface LyricsResult {
   /** true when the synced lines carry per-word timings */
   wordSynced?: boolean;
 }
+
+/* ---------------- Discord Rich Presence ---------------- */
+
+export type DiscordImageOption = "song_art" | "gaan_logo" | "custom_url" | "none";
+
+export interface DiscordConfig {
+  enabled: boolean;
+  showWhenPaused: boolean;
+  largeImageType: DiscordImageOption;
+  largeImageCustomUrl: string;
+  smallImageType: DiscordImageOption;
+  smallImageCustomUrl: string;
+  button2Enabled: boolean;
+}
+
+export interface DiscordStatus {
+  enabled: boolean;
+  mode: "ipc" | "gateway" | "disconnected";
+  connected: boolean;
+  ipcConnected: boolean;
+  gatewayConnected: boolean;
+  accountConnected: boolean;
+  username?: string;
+  displayName?: string;
+  avatarUrl?: string;
+  lastError?: string | null;
+  config: DiscordConfig;
+}

@@ -1052,7 +1052,7 @@ function abortFade(keepRoles: boolean): void {
 let silenceTailTimer: number | null = null;
 
 /* -------- listening telemetry (feeds stats, scrobblers, Discord) -------- */
-const PROGRESS_EVERY_MS = 5000;
+const PROGRESS_EVERY_MS = 10_000;
 interface Accum {
   id: string;
   clientEventId: string;
@@ -1336,6 +1336,7 @@ export function initAudioEngine(): void {
       } catch {
         /* ignore */
       }
+      if (cur) emitPlayEvent("progress", cur, state.position, (accum?.playedMs ?? 0) / 1000, 0);
       const edges = silenceEdges(cur?.id);
       if (edges && edges.tail > 0.05 && state.playing) armSilenceTail(edges.tail);
     }

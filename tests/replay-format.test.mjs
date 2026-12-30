@@ -156,3 +156,72 @@ test("the calendar: whole weeks from the locale's first weekday, days ahead mark
   assert.equal(sunday[0][0].date, "2026-11-01", "a Sunday week starts on the 1st");
   assert.equal(sunday.length, 5);
 });
+
+test("mergeWeeklyReplay combines local 7-day journal with synced stats without double-counting", async () => {
+  const { mergeWeeklyReplay } = await import("../.test-build/replay-format.mjs");
+  const now = new Date(2026, 10, 5, 15, 0).getTime(); // 5 Nov 2026
+  const song = (id, artist) => ({ id, title: `Song ${id}`, artist, duration: 200, thumb: `t/${id}` });
+  const localWeek = journalReplay(
+    [
+      { track: song("local1", "Artist A"), at: new Date(2026, 10, 5, 12, 0).getTime(), heard: 180, out: "done" },
+      { track: song("shared1", "Artist B"), at: new Date(2026, 10, 4, 18, 0).getTime(), heard: 120, out: "done" },
+    ],
+    now
+  );
+  const statsAll = {
+    totalMs: 9_000_000,
+    plays: 30,
+    tracks: [
+      // Same local play mirrored in stats (must NOT double-count)
+      { id: "local1", title: "Song local1", artist: "Artist A", thumb: "", ms: 180_000, plays: 1, lastAt: new Date(2026, 10, 5, 12, 0).getTime() },
+      // Shared track with extra listening from Android
+      { id: "shared1", title: "Song shared1", artist: "Artist B", thumb: "t/shared1", ms: 300_000, plays: 2, lastAt: new Date(2026, 10, 5, 13, 0).getTime() },
+      // Android-only track played within 7 days
+      { id: "android1", title: "Android Track", artist: "Artist C", thumb: "t/and1", ms: 240_000, plays: 2, lastAt: new Date(2026, 10, 3, 20, 0).getTime() },
+      // Old track played 20 days ago (must NOT appear in This week)
+      { id: "old1", title: "Old Track", artist: "Artist Old", thumb: "", ms: 5_000_000, plays: 20, lastAt: new Date(2026, 9, 10, 10, 0).getTime() },
+    ],
+    artists: [
+      { name: "Artist A", ms: 180_000, plays: 1 },
+      { name: "Artist B", ms: 300_000, plays: 2 },
+      { name: "Artist C", thumb: "t/artist-c", ms: 240_000, plays: 2 },
+    ],
+    albums: [],
+    hours: new Array(24).fill(0),
+    days: [
+      { date: "2026-10-10", ms: 5_000_000 }, // outside 7-day window
+      { date: "2026-11-03", ms: 240_000 },
+      { date: "2026-11-04", ms: 120_000 },
+      { date: "2026-11-05", ms: 360_000 }, // 180k local + 180k Android
+    ],
+    period: "all",
+    months: ["2026-10", "2026-11"],
+  };
+
+  const merged = mergeWeeklyReplay(localWeek, statsAll, now);
+  assert.equal(merged.totalMs, 720_000);
+  assert.deepEqual(merged.days, [
+    { date: "2026-11-03", ms: 240_000 },
+    { date: "2026-11-04", ms: 120_000 },
+    { date: "2026-11-05", ms: 360_000 },
+  ]);
+  assert.deepEqual(
+    merged.tracks.map((t) => [t.id, t.ms, t.plays]),
+    [
+      ["shared1", 300_000, 2],
+      ["android1", 240_000, 2],
+      ["local1", 180_000, 1],
+    ]
+  );
+  assert.equal(merged.plays, 5);
+  assert.deepEqual(
+    merged.artists.map((a) => [a.name, a.ms]),
+    [
+      ["Artist B", 300_000],
+      ["Artist C", 240_000],
+      ["Artist A", 180_000],
+    ]
+  );
+  assert.equal(merged.artists.find((a) => a.name === "Artist C")?.thumb, "t/artist-c");
+  assert.equal(merged.counts.tracks, 3);
+});

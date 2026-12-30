@@ -28,6 +28,7 @@ import { useListening, type SkipEntry } from "../../stores/listening";
 import { usePlayer } from "../../stores/player";
 import { useRecents } from "../../stores/recents";
 import { useUI } from "../../stores/ui";
+import { useSyncRevision } from "../../stores/syncRevision";
 import type { Track } from "../../types";
 import { dayBucket } from "./seeded";
 import {
@@ -111,6 +112,7 @@ export function invalidateStatsCache(): void {
 export function useStats(): StatsPair | null {
   const listenVersion = useListening((s) => s.version);
   const reloadNonce = useUI((s) => s.homeReloadNonce);
+  const statsRevision = useSyncRevision((s) => s.statsRevision);
   // Track changes double as a "a play may just have been credited" signal —
   // the previous track's play was counted at its midpoint, so by the time the
   // next one starts the main process already holds it.
@@ -118,6 +120,7 @@ export function useStats(): StatsPair | null {
   const [stats, setStats] = useState<StatsPair | null>(statsCache);
   const prevPlayingId = useRef(playingId);
   const prevNonce = useRef(reloadNonce);
+  const prevStatsRevision = useRef(statsRevision);
 
   useEffect(() => {
     let alive = true;
@@ -125,18 +128,17 @@ export function useStats(): StatsPair | null {
     prevPlayingId.current = playingId;
     const manualReload = reloadNonce !== prevNonce.current;
     prevNonce.current = reloadNonce;
+    const remoteRestored = statsRevision !== prevStatsRevision.current;
+    prevStatsRevision.current = statsRevision;
 
-    // Manual refreshes and track changes may carry plays the 60s cache would
-    // hide — read straight through it. Track changes wait out the main
-    // process's debounced 5s flush first; a refresh click, the very first
-    // call ever, and a Home revisit past the cache's TTL answer instantly;
-    // everything else keeps the 15s grace.
-    const forced = manualReload || trackChanged;
+    // Manual refreshes, track changes, and remote restores may carry plays the
+    // 60s cache would hide — read straight through it.
+    const forced = manualReload || trackChanged || remoteRestored;
     const cacheAge = statsCache === null ? Infinity : Date.now() - statsCache.at;
-    const delay = manualReload
+    const delay = manualReload || remoteRestored
       ? 0
       : trackChanged
-        ? 5_000
+        ? 3_000
         : cacheAge >= STATS_TTL_MS
           ? 0
           : 15_000;
@@ -156,7 +158,7 @@ export function useStats(): StatsPair | null {
       window.clearInterval(clock);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [listenVersion, playingId, reloadNonce]);
+  }, [listenVersion, playingId, reloadNonce, statsRevision]);
 
   return stats;
 }

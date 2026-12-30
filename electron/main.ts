@@ -17,6 +17,7 @@ import * as persist from "./persist";
 import * as pip from "./pip";
 import * as rooms from "./rooms";
 import * as spotify from "./spotify";
+import * as discord from "./discord";
 import { roomCodeIn } from "../src/lib/roomSync";
 import { displayNameProblem, normalizeDisplayName } from "../src/lib/account-validators";
 import * as stats from "./stats";
@@ -112,6 +113,7 @@ function startExit(): void {
   mediaControls.stop();
   stats.flushSync();
   sync.stopLiveSync();
+  void sync.stopRealtimeSync?.();
   pip.savePipRect();
   // A download cut off by the quit leaves no partial file behind; it restarts from the Downloads list.
   downloads.abandonDownloads();
@@ -409,6 +411,21 @@ function createWindow(): void {
   // In-page focus (search field, inputs) is unaffected by webContents.focus().
   mainWindow.on("focus", () => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.focus();
+    sync.setLiveSyncActive?.(true);
+    sync.triggerFocusSync();
+  });
+  mainWindow.on("minimize", () => {
+    sync.setLiveSyncActive?.(false);
+  });
+  mainWindow.on("hide", () => {
+    sync.setLiveSyncActive?.(false);
+  });
+  mainWindow.on("restore", () => {
+    sync.setLiveSyncActive?.(true);
+    sync.triggerFocusSync();
+  });
+  mainWindow.on("show", () => {
+    sync.setLiveSyncActive?.(true);
     sync.triggerFocusSync();
   });
 
@@ -787,16 +804,32 @@ function registerIpc(): void {
   ipc.handle("updates:install", () => updates.installUpdate());
   ipc.handle("updates:restart", () => updates.restartToUpdate());
 
-  // Listening telemetry: one fire-and-forget channel feeding stats.
+  ipc.handle("discord:status", () => discord.getDiscordStatus());
+  ipc.handle("discord:updateConfig", (_e, patch: unknown) => {
+    const p = patch && typeof patch === "object" ? (patch as Partial<discord.DiscordConfig>) : {};
+    return discord.updateDiscordConfig(p);
+  });
+  ipc.handle("discord:connect", () => discord.connectDiscordAccount());
+  ipc.handle("discord:disconnect", () => discord.disconnectDiscordAccount());
+  ipc.handle("discord:refresh", () => discord.refreshDiscordPresence());
+
+  // Listening telemetry: one fire-and-forget channel feeding stats and Discord RPC.
   ipc.on(
     "playback:event",
     (_e, ev: { type: string; track?: Track; positionSec?: number; playedSec?: number; deltaMs?: number }) => {
       if (dataResetActive) return;
-      // A new listen re-arms the one-play rule (replays count, loops don't).
-      if (ev.type === "start" && ev.track?.id) stats.noteTrackStart(ev.track.id);
+      discord.updateDiscordPlayback?.(ev);
+      // Flush any outgoing track's listening immediately on track switch before re-arming.
+      if (ev.type === "start" && ev.track?.id) {
+        stats.flushSync();
+        stats.noteTrackStart(ev.track.id);
+      }
       // Podcast episodes never count in Replay.
       if ((ev.type === "progress" || ev.type === "stop" || ev.type === "pause") && ev.track && !ev.track.episode && (ev.deltaMs ?? 0) > 0) {
         stats.recordListening(ev.track, ev.deltaMs as number);
+      }
+      if (ev.type === "stop" || ev.type === "pause") {
+        stats.flushSync();
       }
     }
   );
@@ -863,6 +896,7 @@ function registerIpc(): void {
       sync.resetSyncState();
       await auth.signOut();
       stats.resetStats();
+      discord.resetDiscordData?.();
       await Promise.all([downloads.resetDownloads(), locallib.resetLocalLibrary(), spotify.forgetSpotify()]);
       await persist.resetAppData();
       downloaded.noteLibrary(null);
@@ -1035,6 +1069,10 @@ function registerIpc(): void {
       console.error("[GAAN] login sync failed (account data not pulled):", err instanceof Error ? err.message : err);
       sync.noteSyncFailure(err);
     });
+    if (info.mode === "account") {
+      sync.startLiveSync?.();
+      void sync.startRealtimeSync?.();
+    }
     mainWindow?.webContents.reload();
     return info;
   });
@@ -1104,7 +1142,17 @@ function registerIpc(): void {
   // Replay is a main-process store: its writes never pass through the
   // renderer's data:write handler above, so the sync engine must be told
   // here or Replay would upload once on sign-in and never again.
-  stats.onStoreWrite(() => sync.noteLocalWrite(stats.HISTORY_STORE));
+  stats.onStoreWrite((reason) => {
+    const delayMs = reason === "explicit" ? undefined : sync.STATS_BACKGROUND_DEBOUNCE_MS;
+    sync.noteLocalWrite(stats.HISTORY_STORE, delayMs);
+    if (reason === "explicit") {
+      try {
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("stats:updated");
+      } catch {
+        /* window gone */
+      }
+    }
+  });
   ipc.handle("sync:now", () => sync.syncNow());
   ipc.handle("sync:backupNow", () => sync.backupNow());
   ipc.handle("sync:restoreNow", () => sync.restoreNow());
@@ -1287,7 +1335,7 @@ if (!gotLock) {
     pip.bindMainWindowGetter(() => mainWindow, showMainWindow);
     auth.registerProtocol();
     auth.initInstallMarker();
-    sync.bindClient(auth.getClient);
+    sync.bindClient(auth.getClient, auth.getAccessToken);
     sync.bindRestoredNotifier((stores, seq) => {
       try {
         mainWindow?.webContents.send("sync:restored", { stores, seq });
@@ -1299,7 +1347,10 @@ if (!gotLock) {
       // Signed-in session restored from the sealed token — back up now and
       // pull anything newer (covers offline edits made while signed out of
       // the network, not the guest flow, which never syncs).
-      if (auth.sessionInfo().mode === "account") void sync.syncNow().catch(() => undefined);
+      if (auth.sessionInfo().mode === "account") {
+        void sync.syncNow().catch(() => undefined);
+        void sync.startRealtimeSync?.();
+      }
       sync.startLiveSync();
       // The account's display name: another device may have changed it, or one saved here goes up now.
       void auth.syncDisplayName().then((changed) => {
@@ -1312,8 +1363,25 @@ if (!gotLock) {
       // A room GAAN quit or crashed in is left; the page puts the listener's queue back.
       void rooms.recover().catch(() => undefined);
     });
-    // Back from sleep in a room: measure the clock again and catch up.
-    powerMonitor.on("resume", () => { rooms.resync(); });
+    auth.onAuthTokenEvent?.((event, session) => {
+      if (event === "TOKEN_REFRESHED") {
+        void sync.refreshRealtimeAuth?.(session?.access_token ?? null);
+      } else if (event === "SIGNED_IN") {
+        void sync.startRealtimeSync?.();
+      } else if (event === "SIGNED_OUT") {
+        void sync.stopRealtimeSync?.();
+      }
+    });
+    // Back from sleep: refresh Rooms clock, resume live polling, and reconnect Realtime.
+    powerMonitor.on("suspend", () => {
+      sync.setLiveSyncActive?.(false);
+    });
+    powerMonitor.on("resume", () => {
+      rooms.resync();
+      sync.setLiveSyncActive?.(true);
+      void sync.reconnectRealtimeSync?.();
+      sync.triggerFocusSync();
+    });
     void downloads.defaultDownloadDir().then(approveDir);
     try {
       approveDir(downloads.exportDownloadDir());
@@ -1352,6 +1420,7 @@ if (!gotLock) {
       }
       // The real-quit flag first, then what has to be saved at once.
       startExit();
+      discord.shutdownDiscord?.();
       // Close-time durability: the renderer's last coalesced writes and any
       // queued ownership work may still be in flight when the window dies.
       // Hold quit for a bounded drain — the final player write lands unless
@@ -1414,6 +1483,15 @@ if (!gotLock) {
       },
       readLocalArt: (thumb) => locallib.readLocalArtThumb(thumb)?.data ?? null,
     });
+    discord.setWindowGetter?.(() => mainWindow);
+    discord.setStatusListener?.((s) => {
+      try {
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("discord:status", s);
+      } catch {
+        /* window gone */
+      }
+    });
+    discord.initDiscord?.();
     // macOS Dock re-open: bring the hidden main window back, recreate it
     // only if it was actually destroyed (real quit never reaches here).
     app.on("activate", showMainWindow);
