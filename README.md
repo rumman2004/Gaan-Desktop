@@ -4,7 +4,7 @@
 
 **GAAN is a free, open-source music player for Windows and macOS: the YouTube Music catalog and your own local files in one app, with no ads, no subscription, word-synced lyrics, aesthetic themes, and AI-powered recommendations.** Bring your Spotify playlists over, listen together with friends in Rooms, customize your look with designer themes, and enjoy AI smart shuffle powered by Gemini, Groq, Cohere, and OpenAI.
 
-**[Download](#installation)** · **[Website](https://gaan.space/)** · **[Releases](https://github.com/rumman2004/Gaan-Desktop/releases)** · **[Contributing](CONTRIBUTING.md)** · **[License](#license)**
+**[Download](#installation)** · **[Website](https://gaan.website/)** · **[Releases](https://github.com/rumman2004/Gaan-Desktop/releases)** · **[Contributing](CONTRIBUTING.md)** · **[License](#license)**
 
 [![Latest release](https://img.shields.io/github/v/release/rumman2004/Gaan-Desktop?label=release&color=a8324a)](https://github.com/rumman2004/Gaan-Desktop/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/rumman2004/Gaan-Desktop/total?label=downloads&color=a8324a)](https://github.com/rumman2004/Gaan-Desktop/releases)

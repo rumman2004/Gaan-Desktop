@@ -135,6 +135,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: |
+          set -euo pipefail
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "$TAG" --generate-notes --repo "$GITHUB_REPOSITORY" || true
+          fi
           gh release upload "$TAG" release/*.zip --clobber --repo "$GITHUB_REPOSITORY"
           # DMGs only exist when the flaky hdiutil stage happened to succeed.
           shopt -s nullglob

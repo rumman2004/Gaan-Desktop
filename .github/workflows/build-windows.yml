@@ -45,15 +45,7 @@ jobs:
           GAAN_RELEASE: "1"
 
       - name: Package Windows Installer (.exe)
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.tag == '' }}
         run: npx electron-builder --win nsis --publish never
-
-      - name: Package Windows Installer (.exe) and Publish
-        if: ${{ github.event_name == 'push' || inputs.tag != '' }}
-        run: npx electron-builder --win nsis --publish always
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GAAN_RELEASE: "1"
 
       - name: Upload Windows Artifacts
         uses: actions/upload-artifact@v4
@@ -62,4 +54,18 @@ jobs:
           name: Gaan-Windows-Setup
           path: |
             release/*.exe
+            release/*.blockmap
             release/latest.yml
+
+      - name: Attach to release
+        if: ${{ github.event_name == 'push' || inputs.tag != '' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "$TAG" --generate-notes --repo "$GITHUB_REPOSITORY" || true
+          fi
+          gh release upload "$TAG" release/Gaan-Setup.exe release/Gaan-Setup.exe.blockmap release/latest.yml --clobber --repo "$GITHUB_REPOSITORY"

@@ -9,7 +9,7 @@
  *
  * A Mac can't install in place: macOS refuses an update to an app that isn't signed with an Apple
  * Developer ID, and Gaan's Mac builds are signed ad hoc. There, and whenever a Windows install
- * fails, Download opens gaan.space instead.
+ * fails, Download opens the GitHub release page (or gaan.website) instead.
  *
  * The release check reads where github.com/…/releases/latest redirects to: no API, so no rate limit.
  * A dev run checks only with GAAN_UPDATE_TEST_VERSION set, and pretends to be that version.
@@ -187,7 +187,7 @@ export async function installUpdate(): Promise<void> {
     set({ status: "ready", percent: 100 });
   } catch (err) {
     console.warn("[gaan] update:", err instanceof Error ? err.message : err);
-    set({ status: "error", percent: undefined, error: "The update couldn't download. Download it from gaan.space instead." });
+    set({ status: "error", percent: undefined, error: "The update couldn't download. Download it from gaan.website instead." });
   }
 }
 

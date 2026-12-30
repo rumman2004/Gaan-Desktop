@@ -2016,9 +2016,9 @@ function AboutPane() {
         <Row
           icon={Globe}
           title="GAAN website"
-          note="gaan.space: downloads, news and help"
+          note="gaan.website: downloads, news and help"
           control={<ExternalLink className="st-go" />}
-          onClick={() => window.open("https://gaan.space", "_blank", "noopener")}
+          onClick={() => window.open("https://gaan.website", "_blank", "noopener")}
         />
       </Group>
     </>
