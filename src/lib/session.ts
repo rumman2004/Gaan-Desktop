@@ -13,6 +13,8 @@ export interface SessionInfo {
   /** Offered as the display name on the sign-up screens: a guest's own, or a new Google account's. */
   suggestedDisplayName?: string;
   freshInstall: boolean;
+  /** Account profile exists locally, but the auth session expired and needs sign-in. */
+  sessionExpired?: boolean;
   /** Fresh Google sign-in still using the auto-generated username. */
   needsUsername?: boolean;
 }
@@ -31,6 +33,7 @@ export const useSession = create<SessionState>((set) => ({
   avatarUpdatedAt: null,
   suggestedDisplayName: undefined,
   freshInstall: false,
+  sessionExpired: false,
   needsUsername: false,
   loaded: false,
   refresh: async () => {
@@ -45,6 +48,7 @@ export const useSession = create<SessionState>((set) => ({
         avatarUpdatedAt: typeof info?.avatarUpdatedAt === "string" ? info.avatarUpdatedAt : null,
         suggestedDisplayName: typeof info?.suggestedDisplayName === "string" ? info.suggestedDisplayName : undefined,
         freshInstall: info?.freshInstall === true,
+        sessionExpired: info?.sessionExpired === true,
         needsUsername: info?.needsUsername === true,
         loaded: true,
       });

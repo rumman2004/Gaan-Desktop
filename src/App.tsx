@@ -48,6 +48,7 @@ import { SpotifyView } from "./views/SpotifyView";
 import { LibraryView } from "./views/LibraryView";import { LocalMusicView } from "./views/LocalMusicView";
 import { PlaylistView } from "./views/PlaylistView";
 import { ReplayView } from "./views/ReplayView";
+import { HistoryView } from "./views/HistoryView";
 import { PodcastView } from "./views/PodcastView";
 import { PodcastsView } from "./views/PodcastsView";
 import { MoodView } from "./views/MoodView";
@@ -315,6 +316,8 @@ function CurrentView(): ReactNode {
       return <LocalMusicView />;
     case "replay":
       return <ReplayView />;
+    case "history":
+      return <HistoryView />;
     case "podcast":
       return view.param ? <PodcastView id={view.param} /> : null;
     case "podcasts":

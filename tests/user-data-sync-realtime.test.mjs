@@ -29,6 +29,7 @@ async function loadSyncHarness() {
   const setAuthTokens = [];
   const restoredEvents = [];
   let mode = "account";
+  let authed = true;
   let token = "tok-1";
 
   const mockSupabase = {
@@ -122,8 +123,8 @@ async function loadSyncHarness() {
       }
       if (name.endsWith("/supabase") || name === "./supabase") {
         return {
-          authenticatedUserId: () => (mode === "account" ? USER_ID : null),
-          getAccessToken: () => (mode === "account" ? token : null),
+          authenticatedUserId: () => (mode === "account" && authed ? USER_ID : null),
+          getAccessToken: () => (mode === "account" && authed ? token : null),
           readProfile: () => ({ mode, userId: USER_ID }),
           sessionInfo: () => ({ mode, userId: mode === "account" ? USER_ID : null, username: "rumman", freshInstall: false }),
         };
@@ -153,6 +154,7 @@ async function loadSyncHarness() {
     setAuthTokens,
     restoredEvents,
     setMode: (next) => { mode = next; },
+    setAuthed: (next) => { authed = next; },
     setToken: (next) => { token = next; },
     close: async () => {
       await sync.stopRealtimeSync();
@@ -249,6 +251,28 @@ test("Background stats writes wait for the 30s cadence instead of pushing immedi
     h.sync.noteLocalWrite("listening-history");
     await new Promise((r) => setTimeout(r, 1250));
     assert.equal(h.sentPings.length, 1, "explicit stats write pushed promptly");
+  } finally {
+    await h.close();
+  }
+});
+
+test("flushMetaSync preserves on-disk sync-meta and syncStatus reports expired sessions", async () => {
+  const h = await loadSyncHarness();
+  try {
+    h.storeFiles.set("sync-meta", {
+      lastUserId: USER_ID,
+      stores: { "listening-history": { syncedAt: 1000, changedAt: 1000, remoteUpdatedAt: 900 } },
+    });
+    h.setAuthed(false);
+    h.sync.markAuthBootSettled();
+    const st = h.sync.syncStatus();
+    assert.equal(st.state, "error");
+    assert.match(st.lastError, /Session expired/i);
+
+    h.sync.flushMetaSync();
+    const saved = h.storeFiles.get("sync-meta");
+    assert.equal(saved.lastUserId, USER_ID);
+    assert.equal(saved.stores["listening-history"].remoteUpdatedAt, 900);
   } finally {
     await h.close();
   }

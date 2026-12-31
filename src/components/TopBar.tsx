@@ -700,6 +700,18 @@ export function TopBar() {
             >
               <Compass className="w-[18px] h-[18px]" />
             </button>
+            <button
+              onClick={() => navigate({ name: "history" })}
+              title="Listening history"
+              aria-label="Listening history"
+              className={`p-1.5 rounded-full transition-colors ${
+                view.name === "history"
+                  ? "text-ink-hi bg-ink-hi/[0.10]"
+                  : "text-ink-hi/70 hover:text-ink-hi hover:bg-ink-hi/[0.08]"
+              }`}
+            >
+              <History className="w-[18px] h-[18px]" />
+            </button>
           </div>
         </div>
       </div>

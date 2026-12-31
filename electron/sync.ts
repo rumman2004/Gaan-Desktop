@@ -58,6 +58,7 @@ let realtimeRetryTimer: ReturnType<typeof setTimeout> | null = null;
 let realtimeRetryMs = 1_000;
 let lastRemoteCheckAt = 0;
 let checkingRemote = false;
+let authBootSettled = false;
 let restoreSeq = 0;
 let restoredStores: string[] = [];
 
@@ -156,8 +157,15 @@ export function resetSyncState(userId?: string): void {
  * throws; the worst case (meta file lost) degrades to "push everything",
  * never to "cloud wins over newer local data".
  */
+export function markAuthBootSettled(): void {
+  authBootSettled = true;
+}
+
 export function flushMetaSync(): void {
   try {
+    // Merge on-disk meta first so exiting before a successful sync never
+    // overwrites remoteUpdatedAt / syncedAt with an empty initial mirror.
+    meta = mergeSyncMeta(loadMeta(), meta);
     persist.writeDataSync("sync-meta", meta);
   } catch (err) {
     console.warn("[GAAN] sync-meta flush failed:", err instanceof Error ? err.message : err);
@@ -183,20 +191,23 @@ export function syncStatus(): {
   lastError: string | null;
   pending: number;
 } {
+  const mode = sessionInfo().mode;
+  const needsReauth = mode === "account" && authBootSettled && !authenticatedUserId();
+  const effectiveError = lastError ?? (needsReauth ? "Session expired — sign in again to sync." : null);
   const state: SyncState = syncing
     ? "syncing"
-    : lastError
+    : effectiveError
       ? "error"
       : timers.size > 0
         ? "pending"
         : "idle";
   return {
-    mode: sessionInfo().mode,
+    mode,
     lastSyncAt,
     restoreSeq,
     restoredStores,
     state,
-    lastError,
+    lastError: effectiveError,
     pending: timers.size,
   };
 }
@@ -205,6 +216,9 @@ export function syncStatus(): {
 export function noteLocalWrite(name: string, delayMs?: number): void {
   if (!isSyncedStore(name)) return;
   if (sessionInfo().mode !== "account") return;
+  if (!meta.lastUserId && Object.keys(meta.stores).length === 0) {
+    meta = mergeSyncMeta(loadMeta(), meta);
+  }
   const m = storeMeta(name);
   meta.stores[name] = { ...m, changedAt: Date.now() };
   if (m.changedAt <= m.syncedAt) saveMeta(); // clean → dirty: the edge the next boot must see

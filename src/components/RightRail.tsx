@@ -466,7 +466,13 @@ export function QueuePanel({ onClose }: { onClose: () => void }) {
             </div>
           ) : (
             <>
-              <div className="flex justify-end px-2 pb-1">
+              <div className="flex items-center justify-between px-2 pb-1">
+                <button
+                  onClick={() => useUI.getState().navigate({ name: "history" })}
+                  className="text-[12px] font-semibold text-ink-hi/75 hover:text-ink-hi transition-colors"
+                >
+                  Open full History
+                </button>
                 <button
                   onClick={confirmClearHistory}
                   className="text-[12px] text-ink-hi/55 hover:text-ink-hi transition-colors"

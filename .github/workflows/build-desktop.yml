@@ -1,0 +1,272 @@
+# Desktop CI & Release Builds (Windows .exe + macOS .dmg/.zip)
+# Divided step-by-step pipeline:
+#   1. Typecheck, Build & Test (ubuntu-latest)
+#   2. Parallel installers: Build Windows (.exe) + Build macOS (.dmg & .zip)
+#   3. Publish GitHub Release (attaches all artifacts to the tag release without
+#      overwriting custom release notes if the release already exists)
+
+name: Build Desktop (Windows & macOS)
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: "Platforms to build"
+        type: choice
+        required: true
+        default: "both"
+        options:
+          - both
+          - windows
+          - mac
+      tag:
+        description: "Optional GitHub Release tag to attach builds to (must match package.json). Empty = artifacts only."
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  verify:
+    name: Typecheck, Build & Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && (inputs.tag || github.ref_name) || github.ref }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Read app version
+        id: meta
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          TAG=""
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then TAG="${GITHUB_REF_NAME}"; fi
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] && [ -n "${{ inputs.tag }}" ]; then TAG="${{ inputs.tag }}"; fi
+          if [ -n "$TAG" ] && [ "${TAG#v}" != "$VERSION" ]; then
+            echo "::error::Release tag $TAG does not match package.json version $VERSION."
+            exit 1
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build renderer + electron main
+        run: npm run build
+
+      - name: Run sync, replay & pin tests
+        run: |
+          npx esbuild electron/sync-merge.ts --bundle --format=esm --outfile=.test-build/sync-merge.mjs
+          npx esbuild src/lib/replayFormat.ts --bundle --format=esm --outfile=.test-build/replay-format.mjs
+          npx esbuild src/lib/format.ts --bundle --format=esm --outfile=.test-build/format.mjs
+          node scripts/with-test-temp.mjs node --test \
+            tests/user-data-sync-realtime.test.mjs \
+            tests/shortcut-pins.test.mjs \
+            tests/listening-history-sync.test.mjs \
+            tests/replay-format.test.mjs \
+            tests/phase7-backend.test.mjs
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+
+  windows:
+    name: Build Windows (.exe)
+    needs: verify
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') ||
+      (github.event_name == 'workflow_dispatch' && (inputs.platforms == 'both' || inputs.platforms == 'windows'))
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && (inputs.tag || github.ref_name) || github.ref }}
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate build icons
+        run: npm run icon
+
+      - name: Build renderer + Electron main
+        run: npm run build
+        env:
+          GAAN_SUPABASE_URL: ${{ secrets.GAAN_SUPABASE_URL }}
+          GAAN_SUPABASE_KEY: ${{ secrets.GAAN_SUPABASE_KEY }}
+          GAAN_YOUTUBE_API_KEY: ${{ secrets.GAAN_YOUTUBE_API_KEY }}
+          GAAN_RELEASE: "1"
+
+      - name: Package Windows Installer (.exe)
+        run: npx electron-builder --win nsis --publish never
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: gaan-windows
+          path: |
+            release/Gaan-Setup.exe
+            release/Gaan-Setup.exe.blockmap
+            release/latest.yml
+          if-no-files-found: error
+          retention-days: 30
+
+  mac:
+    name: Build macOS (.dmg & .zip)
+    needs: verify
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') ||
+      (github.event_name == 'workflow_dispatch' && (inputs.platforms == 'both' || inputs.platforms == 'mac'))
+    runs-on: macos-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && (inputs.tag || github.ref_name) || github.ref }}
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate build icons
+        run: npm run icon
+
+      - name: Build renderer + Electron main
+        run: npm run build
+        env:
+          GAAN_SUPABASE_URL: ${{ secrets.GAAN_SUPABASE_URL }}
+          GAAN_SUPABASE_KEY: ${{ secrets.GAAN_SUPABASE_KEY }}
+          GAAN_YOUTUBE_API_KEY: ${{ secrets.GAAN_YOUTUBE_API_KEY }}
+          GAAN_RELEASE: "1"
+
+      - name: Package ZIP installers (guaranteed)
+        run: |
+          npx electron-builder --mac zip --arm64 --publish never
+          npx electron-builder --mac zip --x64 --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+
+      - name: Package DMG installers (best effort)
+        run: |
+          sudo mdutil -a -i off >/dev/null 2>&1 || true
+          npx electron-builder --mac dmg --arm64 --publish never || true
+          npx electron-builder --mac dmg --x64 --publish never || true
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+
+      - name: Verify signatures and minimum macOS
+        run: |
+          set -euo pipefail
+          ver() { awk -F. '{ printf "%d%03d%03d\n", $1, $2, $3 }' <<< "$1"; }
+          check() {
+            codesign --verify --deep --strict --verbose=2 "$1"
+            codesign -dv "$1" 2>&1 | grep -E "^(Identifier|Signature|Sealed Resources)" || true
+            spctl --assess --type execute -vv "$1" 2>&1 || true
+            need=$(vtool -show-build "$1/Contents/MacOS/GAAN" | awk '/minos/ {print $2; exit}')
+            have=$(/usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" "$1/Contents/Info.plist")
+            echo "binaries need macOS $need, Info.plist declares $have"
+            if [ "$(ver "$have")" -lt "$(ver "$need")" ]; then
+              echo "::error::LSMinimumSystemVersion $have is below the binaries' minimum $need"
+              exit 1
+            fi
+          }
+          for zip in release/*.zip; do
+            echo "== $zip"
+            dir=$(mktemp -d)
+            ditto -x -k "$zip" "$dir"
+            check "$dir/GAAN.app"
+          done
+          shopt -s nullglob
+          for dmg in release/*.dmg; do
+            echo "== $dmg"
+            mnt=$(mktemp -d)
+            if hdiutil attach -nobrowse -readonly -mountpoint "$mnt" "$dmg" >/dev/null; then
+              check "$mnt/GAAN.app"
+              hdiutil detach "$mnt" >/dev/null || true
+            else
+              echo "::warning::could not mount $dmg to verify it"
+            fi
+          done
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: gaan-mac
+          path: |
+            release/*.dmg
+            release/*.zip
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: Publish GitHub Release
+    needs: [verify, windows, mac]
+    if: >-
+      !cancelled() &&
+      needs.verify.result == 'success' &&
+      (needs.windows.result == 'success' || needs.windows.result == 'skipped') &&
+      (needs.mac.result == 'success' || needs.mac.result == 'skipped') &&
+      (needs.windows.result == 'success' || needs.mac.result == 'success') &&
+      (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.tag != ''))
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: List release assets
+        run: ls -lh release-assets/
+
+      - name: Attach assets to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          assets=(release-assets/*)
+          if [ ${#assets[@]} -eq 0 ]; then
+            echo "::error::No release assets downloaded!"
+            exit 1
+          fi
+          if gh release view "$TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${assets[@]}" --clobber --repo "$GH_REPO"
+          else
+            gh release create "$TAG" "${assets[@]}" --title "Last update of 2026" --generate-notes --repo "$GH_REPO"
+          fi

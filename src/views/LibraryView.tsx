@@ -25,7 +25,7 @@ import type { LocalTrack } from "../../electron/local-library";
 import type { Track } from "../types";
 import { LikedView } from "./LikedView";
 import { DownloadsView } from "./DownloadsView";
-import { DOWNLOADS_COVER, LIKED_COVER, LOCAL_COVER } from "../lib/libraryCovers";
+import { DOWNLOADS_COVER, HISTORY_COVER, LIKED_COVER, LOCAL_COVER } from "../lib/libraryCovers";
 
 type LibTab = "playlists" | "liked" | "downloaded";
 
@@ -99,6 +99,7 @@ export function LibraryView() {
   const view = useUI((s) => s.view);
   const navigate = useUI((s) => s.navigate);
   const liked = useLibrary((s) => s.liked);
+  const history = useLibrary((s) => s.history);
   const playlists = useLibrary((s) => s.playlists);
   const folders = useLibrary((s) => s.folders);
   const downloads = useLibrary((s) => s.downloads);
@@ -213,6 +214,24 @@ export function LibraryView() {
 
       <Shelf label="Liked list">
         <div className="stack-grid">{collections.filter((c) => c.key === "liked").map((c) => c.node)}</div>
+      </Shelf>
+
+      <Shelf label="Listening history">
+        <button
+          type="button"
+          onClick={() => navigate({ name: "history" })}
+          className="flex w-full max-w-[420px] items-center gap-3 rounded-2xl border border-ink-hi/10 bg-panel p-3 text-left hover:bg-ink-hi/[0.05]"
+        >
+          <img src={HISTORY_COVER} alt="" className="h-12 w-12 shrink-0 rounded-xl object-cover" />
+          <span className="min-w-0">
+            <span className="block truncate text-[15px] font-bold text-ink-hi">History</span>
+            <span className="block truncate text-[12px] text-ink-dim">
+              {history.length
+                ? `${plural(history.length, "song", "songs")} · Synced across devices`
+                : "Songs you play on any device"}
+            </span>
+          </span>
+        </button>
       </Shelf>
 
       <Shelf label="Spotify list">

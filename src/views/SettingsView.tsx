@@ -565,18 +565,24 @@ function AccountPane() {
   };
 
   const signedIn = session.mode === "account";
+  const sessionExpired =
+    signedIn &&
+    (session.sessionExpired === true ||
+      /session expired|sign in again/i.test(status?.lastError ?? ""));
   const sync: { text: string; tone: "good" | "busy" | "bad" | "local" } = !session.loaded
     ? { text: "…", tone: "local" }
     : signedIn
-      ? status?.state === "syncing"
-        ? { text: "Syncing…", tone: "busy" }
-        : status?.state === "error"
-          ? { text: "Sync error, will retry", tone: "bad" }
-          : status?.state === "pending"
-            ? { text: "Pending changes", tone: "busy" }
-            : status?.lastSyncAt
-              ? { text: `Synced ${new Date(status.lastSyncAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`, tone: "good" }
-              : { text: "Signed in, backing up automatically", tone: "good" }
+      ? sessionExpired
+        ? { text: "Session expired — sign in again to sync", tone: "bad" }
+        : status?.state === "syncing"
+          ? { text: "Syncing…", tone: "busy" }
+          : status?.state === "error"
+            ? { text: "Sync error, will retry", tone: "bad" }
+            : status?.state === "pending"
+              ? { text: "Pending changes", tone: "busy" }
+              : status?.lastSyncAt
+                ? { text: `Synced ${new Date(status.lastSyncAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`, tone: "good" }
+                : { text: "Signed in, backing up automatically", tone: "good" }
       : session.mode === "guest"
         ? { text: "Your data is stored only on this device", tone: "local" }
         : { text: "Not signed in", tone: "local" };
@@ -607,10 +613,22 @@ function AccountPane() {
       )}
       {signedIn ? (
         <Group title="Backup">
+          {sessionExpired && (
+            <Row
+              icon={LogOut}
+              title="Session expired"
+              note="Your desktop login expired, so mobile and cloud listening cannot sync until you sign in again. Local data is kept."
+              control={
+                <Button kind="primary" disabled={busy} onClick={() => void run(async () => { await window.GAAN?.authSignOut(); }, "Sign in to resume sync")}>
+                  Sign in again
+                </Button>
+              }
+            />
+          )}
           <Row
             icon={CloudUpload}
             title="Cloud backup"
-            note="On. Changes upload within seconds"
+            note={sessionExpired ? "Paused until you sign in again" : "On. Changes upload within seconds"}
             control={
               <Button disabled={busy} onClick={() => void run(async () => { await window.GAAN?.syncBackupNow(); }, "Backup complete")}>
                 Back up now

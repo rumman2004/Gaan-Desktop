@@ -39,7 +39,12 @@ const FOLDER = (mid: string) =>
   `<path d="M3.2 7.4c0-1.4 1.1-2.5 2.5-2.5h3.7c.7 0 1.3.3 1.8.8l1.2 1.3h5.9c1.4 0 2.5 1.1 2.5 2.5v8.3c0 1.4-1.1 2.5-2.5 2.5H5.7c-1.4 0-2.5-1.1-2.5-2.5Z"/>` +
   `<g fill="${mid}"><circle cx="11.6" cy="15.2" r="1.9"/><rect x="12.7" y="9.2" width="1.5" height="6.2" rx=".7"/><path d="M13.4 9.2h2.9c.4 0 .7.3.7.7v.9h-3.6Z"/></g>`;
 
+/** A clock face for Listening History. */
+const CLOCK = () =>
+  `<g fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.2"/><path d="M12 7.8V12l3 1.8"/></g>`;
+
 export const LIKED_COVER = sleeve(["#4310F5", "#8D85E5", "#B4F0D6"], HEART);
 export const REPLAY_COVER = sleeve(["#E0135A", "#F77B7B", "#FFDDB0"], BARS);
+export const HISTORY_COVER = sleeve(["#312E81", "#6366F1", "#C4B5FD"], CLOCK);
 export const DOWNLOADS_COVER = sleeve(["#1238E6", "#3D8BF2", "#CDE9FF"], DOWN);
 export const LOCAL_COVER = sleeve(["#E2550B", "#F59A2F", "#FFEAB0"], FOLDER);

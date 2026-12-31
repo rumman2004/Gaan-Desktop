@@ -183,3 +183,24 @@ test("a failed browser launch rejects the pending Google sign-in instead of hang
     assert.equal(info.mode, "account");
   } finally { h.cleanup(); }
 });
+
+test("initAuth keeps sealed session on transient network failure and marks sessionExpired when missing/invalid", async () => {
+  const h = await loadSupabase({ offline: true, expired: true });
+  try {
+    const header = Buffer.from('{"alg":"HS256","typ":"JWT"}').toString("base64url");
+    const payload = Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) - 600 })).toString("base64url");
+    const sealed = JSON.stringify({
+      sealed: "enc:" + Buffer.from(JSON.stringify({
+        access_token: `${header}.${payload}.sig`,
+        refresh_token: "valid-refresh",
+        expires_at: Math.floor(Date.now() / 1000) - 600,
+        user: { id: "A", email: "a@users.gaan.local" },
+      })).toString("base64"),
+    });
+    h.files.set("auth", sealed);
+    await h.api.initAuth();
+    assert.equal(h.api.authenticatedUserId(), null);
+    assert.equal(h.files.get("auth"), sealed, "transient offline boot must not wipe sealed session");
+    assert.equal(h.api.sessionInfo().sessionExpired, true);
+  } finally { h.cleanup(); }
+});

@@ -58,6 +58,8 @@ export interface SessionInfo {
   suggestedDisplayName?: string;
   /** True right after a reinstall (install dir marker missing, data kept). */
   freshInstall: boolean;
+  /** Account profile exists on disk, but the live Supabase session expired or could not be restored. */
+  sessionExpired?: boolean;
   /** Fresh Google sign-in still using the auto-generated username. */
   needsUsername?: boolean;
   /**
@@ -72,6 +74,7 @@ export interface SessionInfo {
 let client: SupabaseClient | null = null;
 let currentSession: Session | null = null;
 let freshInstall = false;
+let authBootSettled = false;
 /** A guest's display name while they go through sign-up (clearGuestProfile empties the profile first). */
 let carriedName: string | null = null;
 
@@ -145,7 +148,12 @@ function supabase(): SupabaseClient {
   });
   client.auth.onAuthStateChange((event, session) => {
     currentSession = session;
-    void persistSession(session);
+    // Only persist non-null refreshed/signed-in sessions here; never let a
+    // transient offline refresh failure or async SIGNED_OUT wipe auth.json
+    // (explicit signOut, continueAsGuest, and confirmed token revocation do).
+    if (session) {
+      void persistSession(session);
+    }
     const token = session?.access_token;
     if (token) {
       void Promise.resolve().then(() => {
@@ -161,11 +169,20 @@ function supabase(): SupabaseClient {
 
 /** Restore a sealed session (if any) at boot. */
 export async function initAuth(): Promise<void> {
-  if (!cloudConfigured()) return;
+  if (!cloudConfigured()) {
+    authBootSettled = true;
+    return;
+  }
   const sealed = (persist.readData("auth") as { sealed?: string } | null)?.sealed;
-  if (!sealed) return;
+  if (!sealed) {
+    authBootSettled = true;
+    return;
+  }
   const raw = openSecret(sealed);
-  if (!raw) return;
+  if (!raw) {
+    authBootSettled = true;
+    return;
+  }
   try {
     const stored = JSON.parse(raw) as Session;
     if (!stored?.access_token || !stored?.refresh_token) return;
@@ -175,6 +192,10 @@ export async function initAuth(): Promise<void> {
     });
     if (error) {
       console.warn("[GAAN] session restore failed:", error.message);
+      // Permanent auth rejection (invalid/revoked refresh token): clear sealed session so the UI asks to sign in again.
+      if (/invalid refresh token|refresh_token_not_found|token.*revoked|user not found|400|401|403/i.test(error.message)) {
+        await persistSession(null);
+      }
       return;
     }
     currentSession = data.session;
@@ -183,6 +204,8 @@ export async function initAuth(): Promise<void> {
     }
   } catch (err) {
     console.warn("[GAAN] unreadable stored session:", err);
+  } finally {
+    authBootSettled = true;
   }
 }
 
@@ -223,6 +246,7 @@ export function sessionInfo(): SessionInfo {
     return { mode: "guest", userId: null, username: null, displayName: profile.displayName ?? null, freshInstall };
   }
   const username = profile.username ?? null;
+  const sessionExpired = authBootSettled && !authenticatedUserId();
   return {
     mode: "account",
     userId: currentSession?.user?.id ?? profile.userId ?? null,
@@ -231,6 +255,7 @@ export function sessionInfo(): SessionInfo {
     avatarPath: profile.avatarPath ?? null,
     avatarUpdatedAt: profile.avatarUpdatedAt ?? null,
     freshInstall,
+    ...(sessionExpired ? { sessionExpired: true } : {}),
     needsUsername: profile.pendingUsername === true,
     ...(profile.pendingUsername && profile.suggestedDisplayName ? { suggestedDisplayName: profile.suggestedDisplayName } : {}),
   };

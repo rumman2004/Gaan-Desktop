@@ -1344,12 +1344,22 @@ if (!gotLock) {
       }
     });
     void auth.initAuth().then(() => {
+      sync.markAuthBootSettled?.();
       // Signed-in session restored from the sealed token — back up now and
       // pull anything newer (covers offline edits made while signed out of
       // the network, not the guest flow, which never syncs).
-      if (auth.sessionInfo().mode === "account") {
-        void sync.syncNow().catch(() => undefined);
-        void sync.startRealtimeSync?.();
+      const info = auth.sessionInfo();
+      if (info.mode === "account") {
+        if (info.sessionExpired) {
+          try {
+            mainWindow?.webContents.send("auth:changed", info);
+          } catch {
+            /* window gone */
+          }
+        } else {
+          void sync.syncNow().catch(() => undefined);
+          void sync.startRealtimeSync?.();
+        }
       }
       sync.startLiveSync();
       // The account's display name: another device may have changed it, or one saved here goes up now.
@@ -1366,10 +1376,20 @@ if (!gotLock) {
     auth.onAuthTokenEvent?.((event, session) => {
       if (event === "TOKEN_REFRESHED") {
         void sync.refreshRealtimeAuth?.(session?.access_token ?? null);
+        try {
+          mainWindow?.webContents.send("auth:changed", auth.sessionInfo());
+        } catch {
+          /* window gone */
+        }
       } else if (event === "SIGNED_IN") {
         void sync.startRealtimeSync?.();
       } else if (event === "SIGNED_OUT") {
         void sync.stopRealtimeSync?.();
+        try {
+          mainWindow?.webContents.send("auth:changed", auth.sessionInfo());
+        } catch {
+          /* window gone */
+        }
       }
     });
     // Back from sleep: refresh Rooms clock, resume live polling, and reconnect Realtime.

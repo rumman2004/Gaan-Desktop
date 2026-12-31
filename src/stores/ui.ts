@@ -18,6 +18,7 @@ export type ViewName =
   | "downloads"
   | "local"
   | "replay"
+  | "history"
   | "podcast"
   | "podcasts"
   | "mood"
