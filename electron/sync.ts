@@ -220,7 +220,8 @@ export function noteLocalWrite(name: string, delayMs?: number): void {
     meta = mergeSyncMeta(loadMeta(), meta);
   }
   const m = storeMeta(name);
-  meta.stores[name] = { ...m, changedAt: Date.now() };
+  const nextChangedAt = Math.max(Date.now(), m.syncedAt + 1);
+  meta.stores[name] = { ...m, changedAt: nextChangedAt };
   if (m.changedAt <= m.syncedAt) saveMeta(); // clean → dirty: the edge the next boot must see
   schedulePush(name, delayMs);
 }
